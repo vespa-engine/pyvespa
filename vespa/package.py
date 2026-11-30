@@ -1730,6 +1730,15 @@ class RankProfile(object):
         self.functions = kwargs.get("functions", functions)
         self.summary_features = kwargs.get("summary_features", summary_features)
         self.sort_features = kwargs.get("sort_features", None)
+        if self.sort_features is not None and (
+            not isinstance(self.sort_features, list)
+            or not all(
+                isinstance(name, str) and name.strip() for name in self.sort_features
+            )
+        ):
+            raise ValueError(
+                "RankProfile 'sort_features' must be a list of non-blank strings."
+            )
         self.diversity = kwargs.get("diversity", diversity)
         self.match_features = kwargs.get("match_features", match_features)
         self.second_phase = kwargs.get("second_phase", second_phase)
@@ -1786,7 +1795,12 @@ class RankProfile(object):
         )
 
     def __repr__(self) -> str:
-        return "{0}({1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}, {9}, {10}, {11}, {12}, {13}, {14}, {15}, {16}, {17}, {18})".format(
+        sort_features = (
+            f", sort_features={self.sort_features!r}"
+            if self.sort_features is not None
+            else ""
+        )
+        return "{0}({1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}, {9}, {10}, {11}, {12}, {13}, {14}, {15}, {16}, {17}, {18}{19})".format(
             self.__class__.__name__,
             repr(self.name),
             repr(self.first_phase),
@@ -1806,6 +1820,7 @@ class RankProfile(object):
             repr(self.mutate),
             repr(self.filter_threshold),
             repr(self.diversity),
+            sort_features,
         )
 
 

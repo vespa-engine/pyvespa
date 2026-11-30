@@ -480,6 +480,21 @@ class TestRankProfile(unittest.TestCase):
                     RankProfile(name="custom", sort_features=right),
                 )
 
+    def test_rank_profile_sort_features_validation(self):
+        for bad in ("price", "", ("price",), ["price", 1], ["  "]):
+            with (
+                self.subTest(value=bad),
+                self.assertRaisesRegex(ValueError, "sort_features"),
+            ):
+                RankProfile(name="custom", sort_features=bad)
+
+    def test_rank_profile_sort_features_repr(self):
+        self.assertNotIn("sort_features=", repr(RankProfile(name="custom")))
+        for features in ([], ["price", "title_score"]):
+            with self.subTest(features=features):
+                profile = RankProfile(name="custom", sort_features=features)
+                self.assertIn(f"sort_features={features!r}", repr(profile))
+
     def test_rank_profile_inputs_validation(self):
         for bad in (
             [("query(q)")],
