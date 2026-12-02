@@ -14,6 +14,18 @@ def _quote_string(value: Any) -> str:
     return json.dumps(str(value), ensure_ascii=False)
 
 
+
+def _format_weights(weights: Any) -> str:
+    """Return the weights argument of ``dotProduct``, ``weightedSet`` or ``wand``.
+
+    A string is a parameter substitution reference such as ``"@myweights"``. Vespa
+    expects it unquoted, so it is returned as is; quoting it would make it a string
+    literal instead of a reference to the query parameter.
+    """
+    if isinstance(weights, str) and weights.startswith("@"):
+        return weights
+    return json.dumps(weights)
+
 class QueryField:
     def __init__(self, name: str):
         self.name = name
@@ -782,10 +794,10 @@ class Q:
             condition = qb.dotProduct("weightedset_field", "@myweights")
             query = qb.select("*").from_("sd1").where(condition).add_parameter("myweights", [0.4, 0.6])
             str(query)
-            'select * from sd1 where dotProduct(weightedset_field, "@myweights")&myweights=[0.4, 0.6]'
+            'select * from sd1 where dotProduct(weightedset_field, @myweights)&myweights=[0.4, 0.6]'
             ```
         """
-        weights_str = json.dumps(weights)
+        weights_str = _format_weights(weights)
         expr = f"dotProduct({field}, {weights_str})"
         if annotations:
             annotations_str = ", ".join(
@@ -837,10 +849,10 @@ class Q:
             condition = qb.weightedSet("weightedset_field", "@myweights")
             query = qb.select("*").from_("sd1").where(condition).add_parameter("myweights", [0.4, 0.6])
             str(query)
-            'select * from sd1 where weightedSet(weightedset_field, "@myweights")&myweights=[0.4, 0.6]'
+            'select * from sd1 where weightedSet(weightedset_field, @myweights)&myweights=[0.4, 0.6]'
             ```
         """
-        weights_str = json.dumps(weights)
+        weights_str = _format_weights(weights)
         expr = f"weightedSet({field}, {weights_str})"
         if annotations:
             annotations_str = ",".join(
@@ -921,7 +933,7 @@ class Q:
             'select * from sd1 where ({targetHits: 100}wand(title, {"hello": 0.3, "world": 0.7}))'
             ```
         """
-        weights_str = json.dumps(weights)
+        weights_str = _format_weights(weights)
         expr = f"wand({field}, {weights_str})"
         if annotations:
             annotations_str = ", ".join(
