@@ -62,8 +62,8 @@ class QueryField:
             kwargs: Additional keyword arguments to merge with annotations
         """
         if kwargs:
-            annotations = annotations or {}
-            annotations.update(kwargs)
+            # Copy, so the caller's dict is not changed
+            annotations = {**(annotations or {}), **kwargs}
 
         if annotations:
             annotations_str = ",".join(
@@ -104,9 +104,10 @@ class QueryField:
         annotations: Optional[Dict[str, Any]] = None,
         **kwargs,
     ) -> Condition:
+        # Keyword annotations apply with or without an `annotations` dict, and the
+        # caller's dict is not changed
+        annotations = {**(annotations or {}), **kwargs}
         if annotations:
-            if kwargs:
-                annotations.update(kwargs)
             annotations_str = ",".join(
                 f"{k}:{self._format_annotation_value(v)}"
                 for k, v in annotations.items()
@@ -1156,10 +1157,8 @@ class Q:
         """
         terms_str = ", ".join(_quote_string(term) for term in terms)
         expr = f"near({terms_str})"
-        if annotations is None:
-            annotations = {}
-        if kwargs:
-            annotations.update(kwargs)
+        # Copy, so the caller's dict is not changed
+        annotations = {**(annotations or {}), **kwargs}
         if distance is not None:
             annotations["distance"] = distance
         if annotations:
@@ -1201,10 +1200,8 @@ class Q:
         """
         terms_str = ", ".join(_quote_string(term) for term in terms)
         expr = f"onear({terms_str})"
-        if annotations is None:
-            annotations = {}
-        if kwargs:
-            annotations.update(kwargs)
+        # Copy, so the caller's dict is not changed
+        annotations = {**(annotations or {}), **kwargs}
         if distance is not None:
             annotations["distance"] = distance
         if annotations:
