@@ -6,7 +6,8 @@ import re
 import warnings
 from difflib import get_close_matches
 from typing import Any, Callable, Dict, List, Optional, Union, Literal
-import requests
+import urllib.error
+import urllib.request
 from dataclasses import dataclass, fields, field
 
 from vespa.package import (
@@ -278,21 +279,29 @@ class ModelConfig:
         token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
         if token and "huggingface.co" in url:
             headers["Authorization"] = f"Bearer {token}"
+        status_code: Optional[int] = None
         try:
-            response = requests.head(
-                url, timeout=10, allow_redirects=True, headers=headers
-            )
-            if response.status_code != 200:
-                # Some servers don't support HEAD, try GET with stream
-                response = requests.get(
-                    url, timeout=10, stream=True, allow_redirects=True, headers=headers
-                )
-                response.close()
-            if response.status_code != 200:
+            head_req = urllib.request.Request(url, headers=headers, method="HEAD")
+            try:
+                with urllib.request.urlopen(head_req, timeout=10) as response:
+                    status_code = response.status
+            except urllib.error.HTTPError as head_err:
+                status_code = head_err.code
+
+            if status_code != 200:
+                # Some servers don't support HEAD, fall back to GET without reading the body
+                get_req = urllib.request.Request(url, headers=headers, method="GET")
+                try:
+                    with urllib.request.urlopen(get_req, timeout=10) as response:
+                        status_code = response.status
+                except urllib.error.HTTPError as get_err:
+                    status_code = get_err.code
+
+            if status_code != 200:
                 raise ValueError(
-                    f"{url_name} returned HTTP {response.status_code}: {url}"
+                    f"{url_name} returned HTTP {status_code}: {url}"
                 )
-        except requests.RequestException as e:
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
             raise ValueError(f"Failed to validate {url_name} '{url}': {e}") from e
 
     def to_dict(self, include_none: bool = False) -> Dict[str, Any]:
