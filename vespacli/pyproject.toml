@@ -31,7 +31,7 @@ vespa = "vespacli:run_vespa_cli"
 [project.optional-dependencies]
 build = [
     "setuptools==78.1.1",
-    "build==1.0.3",
+    "build==1.6.1",
     "twine==5.1.1",
     "toml==0.10.2",
     "requests>=2.32.3",
