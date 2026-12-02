@@ -585,6 +585,39 @@ class TestQueryBuilder(unittest.TestCase):
         self.assertEqual(query, expected)
         return query
 
+    def test_param_in_weighted_operators(self):
+        # A parameter reference must not be quoted, or Vespa reads it as a string
+        cases = [
+            (qb.dotProduct("embedding", "@myweights"), "dotProduct"),
+            (qb.weightedSet("tags", "@myweights"), "weightedSet"),
+            (qb.wand("description", "@myweights"), "wand"),
+        ]
+        for condition, operator in cases:
+            with self.subTest(operator=operator):
+                query = (
+                    qb.select("*")
+                    .from_("sd1")
+                    .where(condition)
+                    .param("myweights", "{a:1,b:2}")
+                )
+                field = {"dotProduct": "embedding", "weightedSet": "tags"}.get(
+                    operator, "description"
+                )
+                expected = (
+                    f"select * from sd1 where {operator}({field}, @myweights)"
+                    "&myweights={a:1,b:2}"
+                )
+                self.assertEqual(query, expected)
+
+    def test_param_in_weighted_operator_with_annotations(self):
+        condition = qb.wand("description", "@myweights", annotations={"targetHits": 10})
+        query = qb.select("*").from_("sd1").where(condition)
+        expected = (
+            "select * from sd1 where ({targetHits: 10}wand(description, @myweights))"
+        )
+        self.assertEqual(query, expected)
+        return query
+
     def test_userinput_param(self):
         condition = qb.userInput("@animal")
         query = qb.select("*").from_("sd1").where(condition).param("animal", "panda")
