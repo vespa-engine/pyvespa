@@ -160,7 +160,7 @@ All HTTP operations return response objects that check for errors automatically.
 
 ### Type Hints
 
-The codebase uses comprehensive type hints. Use Python 3.11+ type syntax.
+The codebase uses comprehensive type hints. Use Python 3.12+ type syntax.
 
 ### Tenacity for Retries
 
