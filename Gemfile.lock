@@ -126,7 +126,7 @@ GEM
     typhoeus (1.8.0)
       ethon (>= 0.19.2, < 0.20.0)
     unicode-display_width (2.6.0)
-    wdm (0.1.1)
+    wdm (0.2.0)
     webrick (1.9.2)
     yell (2.2.2)
     zeitwerk (2.8.3)
@@ -141,7 +141,7 @@ DEPENDENCIES
   kramdown-parser-gfm
   minima (~> 2.0)
   rake
-  wdm (~> 0.1.0)
+  wdm (~> 0.2.0)
   webrick
 
 RUBY VERSION
