@@ -579,8 +579,7 @@ class VespaEvaluator(VespaEvaluatorBase):
             query_bodies.append(query_body)
             logger.debug(f"Querying Vespa with: {query_body}")
 
-        responses, new_searchtimes = execute_queries(self.app, query_bodies)
-        self.searchtimes.extend(new_searchtimes)
+        responses, self.searchtimes = execute_queries(self.app, query_bodies)
 
         queries_result_list = []
         for resp in responses:
