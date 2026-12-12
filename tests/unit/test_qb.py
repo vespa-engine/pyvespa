@@ -585,6 +585,26 @@ class TestQueryBuilder(unittest.TestCase):
         self.assertEqual(query, expected)
         return query
 
+    def test_annotations_dict_is_not_modified(self):
+        # Reusing an annotations dict must not leak annotations into later queries
+        cases = [
+            lambda a: qb.QueryField("f").contains("x", annotations=a, stem=False),
+            lambda a: qb.QueryField("f").in_range(1, 9, annotations=a, ascending=True),
+            lambda a: qb.near("a", "b", distance=3, annotations=a),
+            lambda a: qb.onear("a", "b", distance=3, annotations=a),
+        ]
+        for build in cases:
+            annotations = {"filter": True}
+            build(annotations)
+            self.assertEqual(annotations, {"filter": True})
+
+    def test_in_range_keyword_annotations_without_dict(self):
+        condition = qb.QueryField("f").in_range(1, 9, ascending=True)
+        query = qb.select("*").from_("sd1").where(condition)
+        expected = "select * from sd1 where ({ascending:true}range(f, 1, 9))"
+        self.assertEqual(query, expected)
+        return query
+
     def test_userinput_param(self):
         condition = qb.userInput("@animal")
         query = qb.select("*").from_("sd1").where(condition).param("animal", "panda")
