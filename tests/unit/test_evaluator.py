@@ -239,6 +239,24 @@ class TestVespaEvaluator(unittest.TestCase):
         self.assertEqual(evaluator.ndcg_at_k, [5])
         self.assertEqual(evaluator.map_at_k, [5])
 
+    def test_search_times_only_include_the_current_run(self):
+        app = QueryBodyCapturingApp(
+            [MockVespaResponse(hits=[], _timing={"searchtime": 0.9})]
+        )
+        evaluator = VespaEvaluator(
+            queries={"q1": "first query"},
+            relevant_docs={"q1": {"doc1"}},
+            vespa_query_fn=self.vespa_query_fn,
+            app=app,
+        )
+        self.assertEqual(evaluator.run()["searchtime_avg"], 0.9)
+
+        app.responses = [MockVespaResponse(hits=[], _timing={"searchtime": 0.1})]
+        metrics = evaluator.run()
+        self.assertEqual(metrics["searchtime_avg"], 0.1)
+        self.assertEqual(metrics["searchtime_q95"], 0.1)
+        self.assertEqual(evaluator.searchtimes, [0.1])
+
     def test_accuracy_metrics(self):
         """Test accuracy@k calculations"""
         evaluator = VespaEvaluator(
