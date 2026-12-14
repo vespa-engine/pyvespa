@@ -145,6 +145,9 @@ class QueryField:
                 return _quote_string(value)
         elif isinstance(value, Condition):
             return value.build()
+        elif isinstance(value, bool):
+            # YQL boolean literals are lowercase
+            return str(value).lower()
         else:
             return str(value)
 

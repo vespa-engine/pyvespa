@@ -638,6 +638,14 @@ class TestQueryBuilder(unittest.TestCase):
         self.assertEqual(query, expected)
         return query
 
+    def test_bool_field_comparison(self):
+        is_public = qb.QueryField("is_public")
+        condition = (is_public == True) & (qb.QueryField("deleted") != False)  # noqa: E712
+        query = qb.select("*").from_("sd1").where(condition)
+        expected = "select * from sd1 where is_public = true and deleted != false"
+        self.assertEqual(query, expected)
+        return query
+
 
 if __name__ == "__main__":
     unittest.main()
