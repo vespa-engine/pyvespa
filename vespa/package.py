@@ -1591,6 +1591,7 @@ class RankProfileFields(TypedDict, total=False):
     mutate: Mutate
     filter_threshold: float
     weakand: Dict[str, float]  # <-- NEW: weakand parameters
+    significance: Dict[str, bool]
     num_threads_per_search: int
 
 
@@ -1650,6 +1651,10 @@ class RankProfile(object):
                 [More info](https://docs.vespa.ai/en/reference/schema-reference.html#rank-properties) about rank-properties.
             mutate (Mutate, optional): A `Mutate` object containing attributes to mutate on, mutation operation, and value.
                 [More info](https://docs.vespa.ai/en/reference/schema-reference.html#mutate) about mutate operation.
+            significance (dict, optional): Settings of the profile's `significance` block, each a
+                boolean. `{"use-model": True}` makes queries through this profile read term
+                significance from the global significance model configured in services.xml.
+                [More info](https://docs.vespa.ai/en/ranking/significance.html) about significance models.
 
         Example:
             ```python
@@ -1721,6 +1726,13 @@ class RankProfile(object):
                 num_threads_per_search = 2
             )
             RankProfile('default', 'nativeRank(title, body)', None, None, None, None, None, None, None, None, 2, None, None, None, None)
+
+            RankProfile(
+                name = "default",
+                first_phase = "bm25(title)",
+                significance = {"use-model": True}
+            )
+            RankProfile('default', 'bm25(title)', None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, significance={'use-model': True})
             ```
         """
         self.name = name
@@ -1767,6 +1779,18 @@ class RankProfile(object):
         self.mutate = kwargs.get("mutate", None)
         self.filter_threshold = kwargs.get("filter_threshold", None)
         self.weakand = kwargs.get("weakand", None)  # <-- NEW: store weakand parameters
+        self.significance = kwargs.get("significance", None)
+        if self.significance is not None and (
+            not isinstance(self.significance, dict)
+            or not all(
+                isinstance(setting, str) and isinstance(value, bool)
+                for setting, value in self.significance.items()
+            )
+        ):
+            raise ValueError(
+                "RankProfile 'significance' must be a dict of setting name to bool, "
+                f"e.g. {{'use-model': True}}. Got: {self.significance!r}"
+            )
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, self.__class__):
@@ -1792,6 +1816,7 @@ class RankProfile(object):
             and self.mutate == other.mutate
             and self.filter_threshold == other.filter_threshold
             and self.weakand == other.weakand
+            and self.significance == other.significance
         )
 
     def __repr__(self) -> str:
@@ -1800,7 +1825,12 @@ class RankProfile(object):
             if self.sort_features is not None
             else ""
         )
-        return "{0}({1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}, {9}, {10}, {11}, {12}, {13}, {14}, {15}, {16}, {17}, {18}{19})".format(
+        significance = (
+            f", significance={self.significance!r}"
+            if self.significance is not None
+            else ""
+        )
+        return "{0}({1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}, {9}, {10}, {11}, {12}, {13}, {14}, {15}, {16}, {17}, {18}{19}{20})".format(
             self.__class__.__name__,
             repr(self.name),
             repr(self.first_phase),
@@ -1821,6 +1851,7 @@ class RankProfile(object):
             repr(self.filter_threshold),
             repr(self.diversity),
             sort_features,
+            significance,
         )
 
 

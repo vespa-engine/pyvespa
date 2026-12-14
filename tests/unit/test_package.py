@@ -495,6 +495,69 @@ class TestRankProfile(unittest.TestCase):
                 profile = RankProfile(name="custom", sort_features=features)
                 self.assertIn(f"sort_features={features!r}", repr(profile))
 
+    def test_rank_profile_significance_schema_rendering(self):
+        cases = [
+            ({}, ""),
+            ({"significance": None}, ""),
+            ({"significance": {}}, ""),
+            (
+                {"significance": {"use-model": True}},
+                "        significance {\n            use-model: true\n        }\n",
+            ),
+            (
+                {"significance": {"use-model": False}},
+                "        significance {\n            use-model: false\n        }\n",
+            ),
+        ]
+        for kwargs, expected_block in cases:
+            with self.subTest(kwargs=kwargs):
+                schema = Schema(
+                    name="test",
+                    document=Document(),
+                    rank_profiles=[
+                        RankProfile(name="custom", inherits="default", **kwargs)
+                    ],
+                )
+                self.assertEqual(
+                    schema.schema_to_text,
+                    "schema test {\n"
+                    "    document test {\n"
+                    "    }\n"
+                    "    rank-profile custom inherits default {\n"
+                    + expected_block
+                    + "    }\n}",
+                )
+
+    def test_rank_profile_significance_equality(self):
+        for significance in (None, {}, {"use-model": True}):
+            with self.subTest(significance=significance):
+                self.assertEqual(
+                    RankProfile(name="custom", significance=significance),
+                    RankProfile(name="custom", significance=significance),
+                )
+        for left, right in (
+            ({"use-model": True}, {"use-model": False}),
+            ({"use-model": True}, None),
+        ):
+            with self.subTest(left=left, right=right):
+                self.assertNotEqual(
+                    RankProfile(name="custom", significance=left),
+                    RankProfile(name="custom", significance=right),
+                )
+
+    def test_rank_profile_significance_validation(self):
+        for bad in (True, "use-model", [("use-model", True)], {"use-model": "true"}):
+            with (
+                self.subTest(value=bad),
+                self.assertRaisesRegex(ValueError, "significance"),
+            ):
+                RankProfile(name="custom", significance=bad)
+
+    def test_rank_profile_significance_repr(self):
+        self.assertNotIn("significance=", repr(RankProfile(name="custom")))
+        profile = RankProfile(name="custom", significance={"use-model": True})
+        self.assertIn("significance={'use-model': True}", repr(profile))
+
     def test_rank_profile_inputs_validation(self):
         for bad in (
             [("query(q)")],

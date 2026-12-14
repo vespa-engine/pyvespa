@@ -62,6 +62,13 @@ schema {{ schema_name }}{% if schema.inherits %} inherits {{ schema.inherits }}{
             {% endfor %}
         }
         {% endif %}
+        {% if value.significance %}
+        significance {
+            {% for key, val in value.significance.items() %}
+            {{ key }}: {{ val | lower }}
+            {% endfor %}
+        }
+        {% endif %}
         {% if value.constants %}
         constants {
         {% for constant_name, constant_value in value.constants.items() %}
