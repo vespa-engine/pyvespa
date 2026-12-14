@@ -1651,10 +1651,7 @@ class RankProfile(object):
                 [More info](https://docs.vespa.ai/en/reference/schema-reference.html#rank-properties) about rank-properties.
             mutate (Mutate, optional): A `Mutate` object containing attributes to mutate on, mutation operation, and value.
                 [More info](https://docs.vespa.ai/en/reference/schema-reference.html#mutate) about mutate operation.
-            significance (dict, optional): The profile's `significance` block. `use-model` is its
-                one setting: `{"use-model": True}` makes queries through this profile read term
-                significance from the global significance model configured in services.xml, and
-                `{"use-model": False}` turns an inherited setting off. Any other key raises.
+            significance (dict, optional): `{"use-model": True}` makes queries through this profile read term significance from the global significance model configured in services.xml.
                 [More info](https://docs.vespa.ai/en/ranking/significance.html) about significance models.
 
         Example:
