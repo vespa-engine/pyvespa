@@ -499,7 +499,6 @@ class TestRankProfile(unittest.TestCase):
         cases = [
             ({}, ""),
             ({"significance": None}, ""),
-            ({"significance": {}}, ""),
             (
                 {"significance": {"use-model": True}},
                 "        significance {\n            use-model: true\n        }\n",
@@ -529,7 +528,7 @@ class TestRankProfile(unittest.TestCase):
                 )
 
     def test_rank_profile_significance_equality(self):
-        for significance in (None, {}, {"use-model": True}):
+        for significance in (None, {"use-model": True}, {"use-model": False}):
             with self.subTest(significance=significance):
                 self.assertEqual(
                     RankProfile(name="custom", significance=significance),
@@ -546,7 +545,15 @@ class TestRankProfile(unittest.TestCase):
                 )
 
     def test_rank_profile_significance_validation(self):
-        for bad in (True, "use-model", [("use-model", True)], {"use-model": "true"}):
+        for bad in (
+            True,
+            "use-model",
+            [("use-model", True)],
+            {},
+            {"use-model": "true"},
+            {"use_model": True},
+            {"use-model": True, "model": "en"},
+        ):
             with (
                 self.subTest(value=bad),
                 self.assertRaisesRegex(ValueError, "significance"),

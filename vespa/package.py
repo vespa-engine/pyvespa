@@ -1651,9 +1651,10 @@ class RankProfile(object):
                 [More info](https://docs.vespa.ai/en/reference/schema-reference.html#rank-properties) about rank-properties.
             mutate (Mutate, optional): A `Mutate` object containing attributes to mutate on, mutation operation, and value.
                 [More info](https://docs.vespa.ai/en/reference/schema-reference.html#mutate) about mutate operation.
-            significance (dict, optional): Settings of the profile's `significance` block, each a
-                boolean. `{"use-model": True}` makes queries through this profile read term
-                significance from the global significance model configured in services.xml.
+            significance (dict, optional): The profile's `significance` block. `use-model` is its
+                one setting: `{"use-model": True}` makes queries through this profile read term
+                significance from the global significance model configured in services.xml, and
+                `{"use-model": False}` turns an inherited setting off. Any other key raises.
                 [More info](https://docs.vespa.ai/en/ranking/significance.html) about significance models.
 
         Example:
@@ -1782,14 +1783,12 @@ class RankProfile(object):
         self.significance = kwargs.get("significance", None)
         if self.significance is not None and (
             not isinstance(self.significance, dict)
-            or not all(
-                isinstance(setting, str) and isinstance(value, bool)
-                for setting, value in self.significance.items()
-            )
+            or set(self.significance) != {"use-model"}
+            or not isinstance(self.significance["use-model"], bool)
         ):
             raise ValueError(
-                "RankProfile 'significance' must be a dict of setting name to bool, "
-                f"e.g. {{'use-model': True}}. Got: {self.significance!r}"
+                "RankProfile 'significance' must be {'use-model': True} or "
+                f"{{'use-model': False}}. Got: {self.significance!r}"
             )
 
     def __eq__(self, other: object) -> bool:
