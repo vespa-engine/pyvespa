@@ -50,7 +50,7 @@ file = "LICENSE"
 vespacli = ["vespacli"]
 build = [
     "setuptools==84.1.0",
-    "build==1.5.0",
+    "build==1.6.1",
     "twine==5.1.1",
     "toml==0.10.2",
     "ruff",
