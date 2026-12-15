@@ -2898,6 +2898,36 @@ class TestSchemaStructField(unittest.TestCase):
         )
         self.assertEqual(self.app_package.schema.schema_to_text, expected_result)
 
+    def test_struct_field_query_command(self):
+        my_array = Field(
+            "my_array",
+            "array<mystruct>",
+            ["summary"],
+            query_command=['"parent"'],
+            struct_fields=[
+                StructField(
+                    "key", indexing=["attribute"], query_command=['"exact %%"']
+                ),
+                StructField("value", indexing=["attribute"]),
+            ],
+        )
+        mystruct = Struct("mystruct", [Field("key", "string"), Field("value", "int")])
+        self.app_package.schema.document = Document([my_array], None, [mystruct])
+        expected_field = (
+            "        field my_array type array<mystruct> {\n"
+            "            indexing: summary\n"
+            '            query-command: "parent"\n'
+            "            struct-field key {\n"
+            "                indexing: attribute\n"
+            '                query-command: "exact %%"\n'
+            "            }\n"
+            "            struct-field value {\n"
+            "                indexing: attribute\n"
+            "            }\n"
+            "        }\n"
+        )
+        self.assertIn(expected_field, self.app_package.schema.schema_to_text)
+
 
 class TestStructField(unittest.TestCase):
     def test_struct_field_schema_simple(self):

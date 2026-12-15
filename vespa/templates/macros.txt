@@ -128,8 +128,8 @@ field {{ field.name }} type {{ field.type }} {
             {% endfor %}
         }
         {% endif %}
-        {% if field.query_command %}
-        {% for qc in field.query_command %}
+        {% if struct_field.query_command %}
+        {% for qc in struct_field.query_command %}
         query-command: {{ qc }}
         {% endfor %}
         {% endif %}
