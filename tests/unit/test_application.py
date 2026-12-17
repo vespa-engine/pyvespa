@@ -1080,6 +1080,30 @@ class TestQueryMany(unittest.TestCase):
             any_order=True,
         )
 
+    def test_query_many_adaptive_raises_concurrency_for_queued_queries(self):
+        # All queries are queued at once, so they must follow the throttler's
+        # raised limit while they wait, not only the starting limit of 10.
+        in_flight = 0
+        peak = 0
+
+        async def fake_query(body, **kwargs):
+            nonlocal in_flight, peak
+            in_flight += 1
+            peak = max(peak, in_flight)
+            await asyncio.sleep(0.001)
+            in_flight -= 1
+            return VespaQueryResponse(json={}, status_code=200, url="")
+
+        self.mock_session.query.side_effect = fake_query
+
+        responses = self.vespa.query_many(
+            queries=[{"query": f"q{i}"} for i in range(600)],
+            max_concurrent=100,
+        )
+
+        self.assertEqual(len(responses), 600)
+        self.assertGreater(peak, 10)
+
 
 class MockVespa:
     def __init__(
