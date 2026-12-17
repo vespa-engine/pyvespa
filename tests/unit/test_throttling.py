@@ -3,7 +3,7 @@
 import asyncio
 import unittest
 
-from vespa.throttling import AdaptiveThrottler
+from vespa.throttling import AdaptiveThrottler, ResizableSemaphore
 
 
 class TestAdaptiveThrottler(unittest.TestCase):
@@ -156,7 +156,8 @@ class TestAdaptiveThrottler(unittest.TestCase):
             return throttler.semaphore
 
         sem = asyncio.run(run_test())
-        self.assertIsInstance(sem, asyncio.Semaphore)
+        self.assertIsInstance(sem, ResizableSemaphore)
+        self.assertEqual(sem.limit, 5)
 
     def test_reset(self):
         """Test that reset returns throttler to initial state."""
@@ -208,17 +209,8 @@ class TestAdaptiveThrottler(unittest.TestCase):
         self.assertFalse(throttler._is_error_status(400))
         self.assertFalse(throttler._is_error_status(404))
 
-    def test_semaphore_dynamic_access_works(self):
-        """
-        Test that accessing throttler.semaphore dynamically picks up new limits.
-
-        When concurrency is reduced, a new semaphore is created. Code that
-        accesses throttler.semaphore dynamically (not capturing it once) will
-        correctly use the new semaphore with reduced concurrency.
-
-        NOTE: Code must NOT capture the semaphore once like `sem = throttler.semaphore`.
-        Instead, it should access `throttler.semaphore` each time to get the current one.
-        """
+    def test_semaphore_limit_follows_adjustments(self):
+        """The throttler keeps one semaphore and updates its limit in place."""
 
         async def run_test():
             throttler = AdaptiveThrottler(
@@ -226,39 +218,135 @@ class TestAdaptiveThrottler(unittest.TestCase):
                 error_threshold=0.1,
                 reduction_factor=0.5,
             )
+            sem = throttler.semaphore
 
-            # Get initial semaphore
-            initial_sem = throttler.semaphore
-
-            # Verify initial state
-            self.assertEqual(throttler.current_concurrent, 10)
-
-            # Trigger a reduction by recording errors
             for _ in range(5):
                 await throttler.record_result(200)
             for _ in range(6):
                 await throttler.record_result(504)
 
-            # Throttler has reduced concurrency
             self.assertEqual(throttler.current_concurrent, 5)
+            self.assertIs(throttler.semaphore, sem)
+            self.assertEqual(sem.limit, 5)
 
-            # Accessing throttler.semaphore NOW gives us the new semaphore
-            new_sem = throttler.semaphore
+        asyncio.run(run_test())
 
-            # The semaphores are different objects (new one was created)
-            self.assertNotEqual(
-                id(initial_sem),
-                id(new_sem),
-                "After reduction, a new semaphore should be created",
-            )
+    def _run_requests(self, throttler, status_code, num_requests):
+        """Send requests through the throttler, as query_many does.
 
-            # This is the key insight: dynamic access works correctly
-            # Each call to throttler.semaphore returns the current semaphore
-            self.assertEqual(
-                id(throttler.semaphore),
-                id(new_sem),
-                "Dynamic access should consistently return the current semaphore",
-            )
+        All requests are queued at once, so most of them are already waiting
+        on the semaphore when the throttler changes its limit. Returns the
+        largest number of requests in flight over the whole run and over the
+        second half of the run.
+        """
+        in_flight = 0
+        started = 0
+        peak = 0
+        late_peak = 0
+
+        async def request():
+            nonlocal in_flight, started, peak, late_peak
+            async with throttler.semaphore:
+                in_flight += 1
+                started += 1
+                peak = max(peak, in_flight)
+                if started > num_requests // 2:
+                    late_peak = max(late_peak, in_flight)
+                await asyncio.sleep(0.001)
+                in_flight -= 1
+                await throttler.record_result(status_code)
+
+        async def run_all():
+            await asyncio.gather(*[request() for _ in range(num_requests)])
+
+        asyncio.run(run_all())
+        return peak, late_peak
+
+    def test_waiting_requests_follow_increased_limit(self):
+        """Requests already waiting get the extra slots when the limit grows."""
+        throttler = AdaptiveThrottler(
+            initial_concurrent=10,
+            max_concurrent=40,
+            success_window=10,
+            cooldown_seconds=0,
+        )
+        peak, _ = self._run_requests(throttler, 200, 500)
+
+        self.assertEqual(throttler.current_concurrent, 40)
+        self.assertEqual(peak, 40)
+
+    def test_waiting_requests_follow_reduced_limit(self):
+        """Requests already waiting are held back when the limit drops."""
+        throttler = AdaptiveThrottler(initial_concurrent=10)
+        peak, late_peak = self._run_requests(throttler, 503, 100)
+
+        self.assertEqual(throttler.current_concurrent, 1)
+        self.assertEqual(peak, 10)  # The first requests start before any error.
+        self.assertEqual(late_peak, 1)
+
+
+class TestResizableSemaphore(unittest.TestCase):
+    """Tests for the ResizableSemaphore class."""
+
+    def test_limits_holders(self):
+        async def run_test():
+            sem = ResizableSemaphore(2)
+            await sem.acquire()
+            await sem.acquire()
+            self.assertTrue(sem.locked())
+            waiter = asyncio.ensure_future(sem.acquire())
+            await asyncio.sleep(0)
+            self.assertFalse(waiter.done())
+            sem.release()
+            await asyncio.sleep(0)
+            self.assertTrue(waiter.done())
+
+        asyncio.run(run_test())
+
+    def test_raising_limit_wakes_waiters(self):
+        async def run_test():
+            sem = ResizableSemaphore(1)
+            await sem.acquire()
+            waiters = [asyncio.ensure_future(sem.acquire()) for _ in range(3)]
+            await asyncio.sleep(0)
+            self.assertEqual(sum(w.done() for w in waiters), 0)
+            sem.set_limit(3)
+            await asyncio.sleep(0)
+            self.assertEqual(sum(w.done() for w in waiters), 2)
+
+        asyncio.run(run_test())
+
+    def test_lowering_limit_holds_waiters_until_below_limit(self):
+        async def run_test():
+            sem = ResizableSemaphore(3)
+            for _ in range(3):
+                await sem.acquire()
+            waiter = asyncio.ensure_future(sem.acquire())
+            sem.set_limit(1)
+            sem.release()
+            sem.release()
+            await asyncio.sleep(0)
+            self.assertFalse(waiter.done())
+            sem.release()
+            await asyncio.sleep(0)
+            self.assertTrue(waiter.done())
+
+        asyncio.run(run_test())
+
+    def test_cancelled_waiter_does_not_take_a_slot(self):
+        async def run_test():
+            sem = ResizableSemaphore(1)
+            await sem.acquire()
+            cancelled = asyncio.ensure_future(sem.acquire())
+            other = asyncio.ensure_future(sem.acquire())
+            await asyncio.sleep(0)
+            cancelled.cancel()
+            await asyncio.sleep(0)
+            sem.release()
+            await asyncio.sleep(0)
+            self.assertTrue(other.done())
+            sem.release()
+            self.assertFalse(sem.locked())
 
         asyncio.run(run_test())
 
