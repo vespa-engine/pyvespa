@@ -1626,7 +1626,7 @@ class TestStreamingApplication(unittest.TestCase):
         self.assertDictEqual(
             response.json,
             {
-                "pathId": "/document/v1/test/mail/group/b@hotmail.com/1",
+                "pathId": "/document/v1/test/mail/group/b%40hotmail.com/1",
                 "id": "id:test:mail:g=b@hotmail.com:1",
                 "fields": {"body": "this is a body", "title": "this is a new foo"},
             },
