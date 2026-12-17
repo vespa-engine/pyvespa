@@ -1570,6 +1570,8 @@ class Vespa(object):
         if number:
             return f"/document/v1/{namespace}/{schema}/number/{number}/{id}"
         if group:
+            # The group is a single path segment, so "/" must be quoted too.
+            group = quote(str(group), safe="")
             return f"/document/v1/{namespace}/{schema}/group/{group}/{id}"
         return f"/document/v1/{namespace}/{schema}/docid/{id}"
 
