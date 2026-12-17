@@ -1566,12 +1566,22 @@ class TestUtilityFunctions(unittest.TestCase):
 
         self.assertAlmostEqual(result["searchtime_avg"], 0.2)
         self.assertAlmostEqual(result["searchtime_q50"], 0.2)  # median
-        self.assertIn("searchtime_q90", result)
-        self.assertIn("searchtime_q95", result)
+        self.assertAlmostEqual(result["searchtime_q90"], 0.28)
+        self.assertAlmostEqual(result["searchtime_q95"], 0.29)
+        self.assertEqual(searchtimes, [0.1, 0.2, 0.15, 0.3, 0.25])
 
         # Empty list
         result_empty = calculate_searchtime_stats([])
         self.assertEqual(result_empty, {})
+
+    def test_bucket_percentiles_preserve_sample_order(self):
+        values = [[10.0, 0.0, 5.0], [], [4.0]]
+        result = BucketedMetricResults("recall", [0, 1, 2], values, [0.0, 0.1, 0.2])
+
+        self.assertEqual(result.median, [5.0, 0.0, 4.0])
+        self.assertEqual(result.p95, [9.5, 0.0, 4.0])
+        self.assertEqual(result.p99, [9.9, 0.0, 4.0])
+        self.assertEqual(values, [[10.0, 0.0, 5.0], [], [4.0]])
 
     def test_execute_queries_success(self):
         """Test execute_queries function with successful responses."""
