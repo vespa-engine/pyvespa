@@ -429,6 +429,21 @@ class TestVespa(unittest.TestCase):
             "/document/v1/bar/foo/group/ab/mydoc%231",
         )
 
+    def test_document_v1_format_group_is_quoted(self):
+        vespa = Vespa(url="http://localhost", port=8080)
+        self.assertEqual(
+            vespa.get_document_v1_path(
+                id="doc1", schema="foo", namespace="bar", group="tenant/42"
+            ),
+            "/document/v1/bar/foo/group/tenant%2F42/doc1",
+        )
+        self.assertEqual(
+            vespa.get_document_v1_path(
+                id="doc1", schema="foo", namespace="bar", group="a#b?c d"
+            ),
+            "/document/v1/bar/foo/group/a%23b%3Fc%20d/doc1",
+        )
+
     def test_query_token(self):
         self.assertEqual(
             Vespa(
