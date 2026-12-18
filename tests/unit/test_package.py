@@ -495,6 +495,33 @@ class TestRankProfile(unittest.TestCase):
                 profile = RankProfile(name="custom", sort_features=features)
                 self.assertIn(f"sort_features={features!r}", repr(profile))
 
+    def test_rank_profile_filter_threshold_schema_rendering(self):
+        cases = [
+            ({}, ""),
+            ({"filter_threshold": None}, ""),
+            ({"filter_threshold": 0.0}, "        filter-threshold: 0.0\n"),
+            ({"filter_threshold": 0}, "        filter-threshold: 0\n"),
+            ({"filter_threshold": 0.05}, "        filter-threshold: 0.05\n"),
+        ]
+        for kwargs, expected_line in cases:
+            with self.subTest(kwargs=kwargs):
+                schema = Schema(
+                    name="test",
+                    document=Document(),
+                    rank_profiles=[
+                        RankProfile(name="custom", inherits="default", **kwargs)
+                    ],
+                )
+                self.assertEqual(
+                    schema.schema_to_text,
+                    "schema test {\n"
+                    "    document test {\n"
+                    "    }\n"
+                    "    rank-profile custom inherits default {\n"
+                    + expected_line
+                    + "    }\n}",
+                )
+
     def test_rank_profile_significance_schema_rendering(self):
         cases = [
             ({}, ""),

@@ -52,7 +52,7 @@ schema {{ schema_name }}{% if schema.inherits %} inherits {{ schema.inherits }}{
         {% endfor %}
         }
         {% endif %}
-        {% if value.filter_threshold %}
+        {% if value.filter_threshold is not none %}
         filter-threshold: {{ value.filter_threshold }}
         {% endif %}
         {% if value.weakand %}
