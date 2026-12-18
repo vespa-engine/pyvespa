@@ -2403,7 +2403,8 @@ class Parameter(object):
 
     def to_xml(self, root) -> ET.Element:
         xml = ET.SubElement(root, self.name)
-        [xml.set(k, v) for k, v in self.args.items()]
+        for k, v in (self.args or {}).items():
+            xml.set(k, v)
         if self.children:
             if isinstance(self.children, str):
                 xml.text = self.children
@@ -2804,7 +2805,7 @@ class ContainerCluster(Cluster):
         return container(
             id=self.id,
             version=self.version,
-            *self.nodes.to_vt(),
+            *(self.nodes.to_vt() if self.nodes else []),
             *[search(), document_api(), document_processing()],
             *[c.to_vt() for c in self.components or []],
             *[

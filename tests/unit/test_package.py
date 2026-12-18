@@ -2275,6 +2275,78 @@ class TestCluster(unittest.TestCase):
             compare_xml(self.app_package.services_to_text_vt, expected_result),
         )
 
+    def test_container_cluster_without_nodes(self):
+        app_package = ApplicationPackage(
+            name="test",
+            clusters=[
+                ContainerCluster(id="test_container"),
+                ContentCluster(id="test_content", document_name="test"),
+            ],
+        )
+        expected_result = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<services version="1.0">\n'
+            '    <container id="test_container" version="1.0">\n'
+            "        <search></search>\n"
+            "        <document-api></document-api>\n"
+            "        <document-processing></document-processing>\n"
+            "    </container>\n"
+            '    <content id="test_content" version="1.0">\n'
+            "        <nodes>\n"
+            '            <node distribution-key="0" hostalias="node1"></node>\n'
+            "        </nodes>\n"
+            "        <min-redundancy>1</min-redundancy>\n"
+            "        <documents>\n"
+            '            <document type="test" mode="index"></document>\n'
+            "        </documents>\n"
+            "    </content>\n"
+            "</services>"
+        )
+        self.assertEqual(app_package.services_to_text, expected_result)
+        self.assertTrue(compare_xml(app_package.services_to_text_vt, expected_result))
+
+
+class TestParameterWithoutArgs(unittest.TestCase):
+    def test_services_to_text(self):
+        app_package = ApplicationPackage(
+            name="content",
+            components=[
+                Component(
+                    id="hf-embedder",
+                    type="hugging-face-embedder",
+                    parameters=[
+                        Parameter("transformer-model", {"path": "model.onnx"}),
+                        Parameter("max-tokens", children="512"),
+                    ],
+                )
+            ],
+        )
+        expected_result = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<services version="1.0">\n'
+            '    <container id="content_container" version="1.0">\n'
+            "        <search></search>\n"
+            "        <document-api></document-api>\n"
+            "        <document-processing></document-processing>\n"
+            '        <component id="hf-embedder" type="hugging-face-embedder">\n'
+            '            <transformer-model path="model.onnx"/>\n'
+            "            <max-tokens>512</max-tokens>\n"
+            "        </component>\n"
+            "    </container>\n"
+            '    <content id="content_content" version="1.0">\n'
+            "        <redundancy>1</redundancy>\n"
+            "        <documents>\n"
+            '            <document type="content" mode="index"></document>\n'
+            "        </documents>\n"
+            "        <nodes>\n"
+            '            <node distribution-key="0" hostalias="node1"></node>\n'
+            "        </nodes>\n"
+            "    </content>\n"
+            "</services>"
+        )
+        self.assertEqual(app_package.services_to_text, expected_result)
+        self.assertTrue(compare_xml(app_package.services_to_text_vt, expected_result))
+
 
 class TestAuthClientEquality(unittest.TestCase):
     def setUp(self) -> None:
