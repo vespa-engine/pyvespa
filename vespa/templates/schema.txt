@@ -58,7 +58,7 @@ schema {{ schema_name }}{% if schema.inherits %} inherits {{ schema.inherits }}{
         {% if value.weakand %}
         weakand {
             {% for key, val in value.weakand.items() %}
-            {{ key }}: {{ val }}
+            {{ key }}: {{ val | lower if val is boolean else val }}
             {% endfor %}
         }
         {% endif %}
