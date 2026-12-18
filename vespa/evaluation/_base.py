@@ -63,13 +63,16 @@ def percentile(values: List[float], p: float) -> float:
     Compute the p-th percentile of a list of values (0 <= p <= 100).
     This approximates numpy.percentile's behavior.
     """
-    if not values:
+    return _percentile_sorted(sorted(values), p)
+
+
+def _percentile_sorted(values_sorted: List[float], p: float) -> float:
+    if not values_sorted:
         return 0.0
     if p < 0:
         p = 0
     if p > 100:
         p = 100
-    values_sorted = sorted(values)
     index = (len(values_sorted) - 1) * p / 100.0
     lower = math.floor(index)
     upper = math.ceil(index)
@@ -238,11 +241,12 @@ def calculate_searchtime_stats(searchtimes: List[float]) -> Dict[str, float]:
     """Calculate search time statistics."""
     if not searchtimes:
         return {}
+    ordered = sorted(searchtimes)
     return {
         "searchtime_avg": mean(searchtimes),
-        "searchtime_q50": percentile(searchtimes, 50),
-        "searchtime_q90": percentile(searchtimes, 90),
-        "searchtime_q95": percentile(searchtimes, 95),
+        "searchtime_q50": _percentile_sorted(ordered, 50),
+        "searchtime_q90": _percentile_sorted(ordered, 90),
+        "searchtime_q95": _percentile_sorted(ordered, 95),
     }
 
 
@@ -2132,9 +2136,14 @@ class BucketedMetricResults:
 
         # Compute statistics
         self.mean = list(map(mean, values))
-        self.median = list(map(lambda x: percentile(x, 50), values))
-        self.p95 = list(map(lambda x: percentile(x, 95), values))
-        self.p99 = list(map(lambda x: percentile(x, 99), values))
+        self.median: List[float] = []
+        self.p95: List[float] = []
+        self.p99: List[float] = []
+        for bucket in values:
+            ordered = sorted(bucket)
+            self.median.append(_percentile_sorted(ordered, 50))
+            self.p95.append(_percentile_sorted(ordered, 95))
+            self.p99.append(_percentile_sorted(ordered, 99))
 
     def to_dict(self) -> Dict[str, Any]:
         """
