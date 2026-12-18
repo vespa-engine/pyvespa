@@ -92,9 +92,10 @@ class QueryField:
         return Condition(expr)
 
     def in_(self, *values) -> Condition:
-        values_str = ", ".join(
-            _quote_string(v) if isinstance(v, str) else str(v) for v in values
-        )
+        # Use the same formatting as the comparison operators, so booleans
+        # come out as lowercase true/false and parameter references such
+        # as @values stay unquoted instead of becoming string literals.
+        values_str = ", ".join(self._format_value(v) for v in values)
         return Condition(f"{self.name} in ({values_str})")
 
     def in_range(

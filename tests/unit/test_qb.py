@@ -615,6 +615,24 @@ class TestQueryBuilder(unittest.TestCase):
         self.assertEqual(query, expected)
         return query
 
+    def test_in_operator_boolfield(self):
+        # YQL boolean literals are lowercase, as with the comparison operators
+        bool_field = qb.QueryField("is_public")
+        condition = bool_field.in_(True, False)
+        query = qb.select("*").from_("sd1").where(condition)
+        expected = "select * from sd1 where is_public in (true, false)"
+        self.assertEqual(query, expected)
+        return query
+
+    def test_in_operator_parameter(self):
+        # A parameter reference stays unquoted, as in contains
+        string_field = qb.QueryField("status")
+        condition = string_field.in_("@statuses")
+        query = qb.select("*").from_("sd1").where(condition)
+        expected = "select * from sd1 where status in (@statuses)"
+        self.assertEqual(query, expected)
+        return query
+
     def test_predicate(self):
         condition = qb.predicate(
             "predicate_field",
