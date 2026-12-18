@@ -133,11 +133,6 @@ field {{ field.name }} type {{ field.type }} {
         query-command: {{ qc }}
         {% endfor %}
         {% endif %}
-        {% if field.alias %}
-        {% for alias in field.alias %}
-        alias: {{ alias }}
-        {% endfor %}
-        {% endif %}
         {% if struct_field.summary %}
         {% for line in struct_field.summary.as_lines %}
         {{ line }}
