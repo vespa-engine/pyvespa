@@ -3025,6 +3025,98 @@ class TestSchemaStructField(unittest.TestCase):
         )
         self.assertIn(expected_field, self.app_package.schema.schema_to_text)
 
+    def test_struct_field_does_not_repeat_parent_alias(self):
+        # A parent field's alias should only be rendered on the field itself.
+        my_map = Field(
+            "my_map",
+            "map<string, string>",
+            ["summary"],
+            alias=["m"],
+            struct_fields=[
+                StructField("key", indexing=["attribute"]),
+                StructField("value", indexing=["attribute"]),
+            ],
+        )
+        self.app_package.schema.document = Document([my_map])
+        expected_field = (
+            "        field my_map type map<string, string> {\n"
+            "            indexing: summary\n"
+            "            alias: m\n"
+            "            struct-field key {\n"
+            "                indexing: attribute\n"
+            "            }\n"
+            "            struct-field value {\n"
+            "                indexing: attribute\n"
+            "            }\n"
+            "        }\n"
+        )
+        self.assertIn(expected_field, self.app_package.schema.schema_to_text)
+
+    def test_struct_field_alias(self):
+        elements = Field(
+            "elements",
+            "array<mystruct>",
+            ["summary"],
+            struct_fields=[
+                StructField(
+                    "key",
+                    indexing=["attribute"],
+                    alias=["element_key", "key: key_alias"],
+                ),
+                StructField("value", indexing=["attribute"], alias=["element_value"]),
+            ],
+        )
+        self.app_package.schema.document = Document([elements])
+        expected_field = (
+            "        field elements type array<mystruct> {\n"
+            "            indexing: summary\n"
+            "            struct-field key {\n"
+            "                indexing: attribute\n"
+            "                alias: element_key\n"
+            "                alias key: key_alias\n"
+            "            }\n"
+            "            struct-field value {\n"
+            "                indexing: attribute\n"
+            "                alias: element_value\n"
+            "            }\n"
+            "        }\n"
+        )
+        self.assertIn(expected_field, self.app_package.schema.schema_to_text)
+
+    def test_struct_field_alias_with_parent_alias(self):
+        # The parent alias stays on the field, and the struct-field renders its own alias.
+        my_map = Field(
+            "my_map",
+            "map<string, string>",
+            ["summary"],
+            alias=["m"],
+            struct_fields=[
+                StructField("key", indexing=["attribute"]),
+                StructField("value", indexing=["attribute"], alias=["map_value"]),
+            ],
+        )
+        self.app_package.schema.document = Document([my_map])
+        expected_field = (
+            "        field my_map type map<string, string> {\n"
+            "            indexing: summary\n"
+            "            alias: m\n"
+            "            struct-field key {\n"
+            "                indexing: attribute\n"
+            "            }\n"
+            "            struct-field value {\n"
+            "                indexing: attribute\n"
+            "                alias: map_value\n"
+            "            }\n"
+            "        }\n"
+        )
+        self.assertIn(expected_field, self.app_package.schema.schema_to_text)
+
+    def test_struct_field_alias_equality(self):
+        self.assertEqual(
+            StructField("key", alias=["a"]), StructField("key", alias=["a"])
+        )
+        self.assertNotEqual(StructField("key", alias=["a"]), StructField("key"))
+
 
 class TestStructField(unittest.TestCase):
     def test_struct_field_schema_simple(self):
