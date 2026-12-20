@@ -13,6 +13,7 @@ from typing import (
     Sequence,
     Mapping,
     Any,
+    get_type_hints,
 )
 import math
 from datetime import datetime
@@ -167,24 +168,36 @@ def validate_vespa_query_fn(fn: Callable) -> bool:
     if len(params) not in (2, 3):
         raise TypeError("vespa_query_fn must take 2 or 3 parameters")
 
+    # Resolve PEP 563 stringified annotations (from __future__ import annotations)
+    hint_target = (
+        fn
+        if inspect.isfunction(fn) or inspect.ismethod(fn)
+        else getattr(fn, "__call__", fn)
+    )
+    try:
+        resolved_hints = get_type_hints(hint_target)
+    except Exception:
+        resolved_hints = {}
+
+    def _get_annotation(param: inspect.Parameter) -> Any:
+        if param.name in resolved_hints:
+            return resolved_hints[param.name]
+        return param.annotation
+
     # Validate first parameter: query_text
-    if (
-        params[0].annotation is not inspect.Parameter.empty
-        and params[0].annotation is not str
-    ):
+    first_ann = _get_annotation(params[0])
+    if first_ann is not inspect.Parameter.empty and first_ann is not str:
         raise TypeError("Parameter 'query_text' must be of type str")
 
     # Validate second parameter: top_k
-    if (
-        params[1].annotation is not inspect.Parameter.empty
-        and params[1].annotation is not int
-    ):
+    second_ann = _get_annotation(params[1])
+    if second_ann is not inspect.Parameter.empty and second_ann is not int:
         raise TypeError("Parameter 'top_k' must be of type int")
 
     # If there's a third parameter, validate query_id
     if len(params) == 3:
-        third = params[2]
-        if third.annotation is not inspect.Parameter.empty and third.annotation not in (
+        third_ann = _get_annotation(params[2])
+        if third_ann is not inspect.Parameter.empty and third_ann not in (
             str,
             Optional[str],
         ):
@@ -717,7 +730,9 @@ class VespaEvaluator(VespaEvaluatorBase):
         metrics = {}
         # accuracy
         for k_val in self.accuracy_at_k:
-            metrics[f"accuracy@{k_val}"] = num_hits_at_k[k_val] / num_queries
+            metrics[f"accuracy@{k_val}"] = (
+                num_hits_at_k[k_val] / num_queries if num_queries > 0 else 0.0
+            )
 
         # precision and recall
         for k_val in self.precision_recall_at_k:
@@ -728,7 +743,9 @@ class VespaEvaluator(VespaEvaluatorBase):
 
         # MRR
         for k_val in self.mrr_at_k:
-            metrics[f"mrr@{k_val}"] = mrr_at_k[k_val] / num_queries
+            metrics[f"mrr@{k_val}"] = (
+                mrr_at_k[k_val] / num_queries if num_queries > 0 else 0.0
+            )
 
         # nDCG
         for k_val in self.ndcg_at_k:
@@ -871,6 +888,7 @@ class VespaMatchEvaluator(VespaEvaluatorBase):
             write_csv=write_csv,
             csv_dir=csv_dir,
         )
+        self.rank_profile = rank_profile
         self.write_verbose = write_verbose
         if self.write_verbose:
             # Use the dt_string from the base class
@@ -953,8 +971,8 @@ class VespaMatchEvaluator(VespaEvaluatorBase):
         pattern = "|".join(escaped)
         if len(escaped) > 1:
             pattern = f"(?:{pattern})"
-        # Need to escape backslashes again for YQL string
-        pattern = pattern.replace("\\", "\\\\")
+        # Need to escape backslashes and double quotes for the YQL string literal
+        pattern = pattern.replace("\\", "\\\\").replace('"', '\\"')
         grouping_clause = f' | all( group({id_field}) filter(regex("^{pattern}$", {id_field})) each(output(count())) )'
         modified_yql = yql.strip().rstrip(";")
         return modified_yql + grouping_clause
@@ -1051,7 +1069,7 @@ class VespaMatchEvaluator(VespaEvaluatorBase):
             )
             # Set rank_profile
             if "ranking" not in query_body:
-                query_body["ranking"] = "unranked"  # Set to unranked if not specified
+                query_body["ranking"] = self.rank_profile
             recall_query_bodies.append(query_body)
         # Execute recall queries
         recall_responses, searchtimes_recall_queries = execute_queries(
