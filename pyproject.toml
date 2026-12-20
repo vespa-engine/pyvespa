@@ -96,7 +96,7 @@ notebooks = [
     "plotly",
     "torch",
     "openai",
-    "datasets<5.0.2",
+    "datasets<5.2.1",
     "ir_datasets",
     "pytrec-eval-terrier",
     "papermill",
@@ -110,7 +110,7 @@ mteb = [
 dev = [
     "pre-commit",
     "vespacli",
-    "datasets<5.0.2",
+    "datasets<5.2.1",
     "pyvespa[unittest]",
     "pyvespa[build]",
     "ruff",
