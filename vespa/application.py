@@ -1326,8 +1326,9 @@ class Vespa(object):
         """
         Visit all documents associated with the schema and matching the selection.
 
-        Will run each slice on a separate thread, for each slice yields the
-        response for each page.
+        Each slice is a lazy generator of page responses. A nested loop fetches
+        pages serially. Consume different slice generators on separate threads
+        to fetch their pages concurrently.
 
         Example usage:
             ```python
@@ -1340,7 +1341,7 @@ class Vespa(object):
             content_cluster_name (str): Name of content cluster to GET from.
             schema (str): The schema that we are visiting data from.
             namespace (str, optional): The namespace that we are visiting data from.
-            slices (int, optional): Number of slices to use for parallel GET.
+            slices (int, optional): Number of slices to divide the visit into.
             selection (str, optional): Selection expression to filter documents.
             wanted_document_count (int, optional): Best effort number of documents to retrieve for each request. May contain less if there are not enough documents left.
             slice_id (int, optional): Slice id to use for the visit. If None, all slices will be used.
@@ -2033,13 +2034,14 @@ class VespaSync(object):
         """
         Visit all documents associated with the schema and matching the selection.
 
-        This method will run each slice on a separate thread, yielding the response for each page for each slice.
+        Each slice is a lazy generator of page responses. Fetching happens when
+        the caller advances the slice generator.
 
         Args:
             content_cluster_name (str): Name of content cluster to GET from.
             schema (str): The schema that we are visiting data from.
             namespace (str, optional): The namespace that we are visiting data from.
-            slices (int): Number of slices to use for parallel GET.
+            slices (int): Number of slices to divide the visit into.
             wanted_document_count (int, optional): Best effort number of documents to retrieve for each request. May contain fewer if there are not enough documents left.
             selection (str, optional): Selection expression to use. Defaults to "true". See: <https://docs.vespa.ai/en/reference/document-select-language.html>.
             slice_id (int, optional): Slice id to use. Defaults to -1, which means all slices.
