@@ -298,6 +298,30 @@ class TestVespaEvaluator(unittest.TestCase):
         self.assertAlmostEqual(results["precision@5"], (3 / 5 + 2 / 5 + 1 / 5) / 3)
         self.assertAlmostEqual(results["recall@5"], (3 / 3 + 2 / 2 + 1 / 1) / 3)
 
+    def test_empty_filtered_queries_returns_zero_metrics(self):
+        """Test that evaluation returns 0.0 metrics instead of ZeroDivisionError when no queries match qrels."""
+        app = QueryBodyCapturingApp([])
+        evaluator = VespaEvaluator(
+            queries={"q1": "unmatched query"},
+            relevant_docs={"q_other": {"doc1"}},
+            vespa_query_fn=self.vespa_query_fn,
+            app=app,
+            accuracy_at_k=[1, 3],
+            precision_recall_at_k=[1, 3],
+            mrr_at_k=[10],
+            ndcg_at_k=[10],
+            map_at_k=[10],
+        )
+
+        results = evaluator.run()
+        self.assertEqual(results["accuracy@1"], 0.0)
+        self.assertEqual(results["accuracy@3"], 0.0)
+        self.assertEqual(results["mrr@10"], 0.0)
+        self.assertEqual(results["precision@1"], 0.0)
+        self.assertEqual(results["recall@1"], 0.0)
+        self.assertEqual(results["ndcg@10"], 0.0)
+        self.assertEqual(results["map@10"], 0.0)
+
     def test_mrr_metric(self):
         """Test MRR@k calculations"""
         evaluator = VespaEvaluator(
@@ -1138,6 +1162,46 @@ class TestVespaMatchEvaluator(unittest.TestCase):
             app.captured_query_bodies_recall[0]["ranking"], "my_custom_profile"
         )
 
+    def test_custom_rank_profile_in_init(self):
+        """Test that VespaMatchEvaluator uses the rank_profile passed to __init__ when query_fn omits ranking."""
+
+        def query_fn_no_ranking(query_text: str, top_k: int) -> dict:
+            return {
+                "yql": f"select * from sources * where userInput('{query_text}');",
+                "hits": top_k,
+            }
+
+        mock_response = MockVespaResponse(
+            hits=[
+                {
+                    "id": "group:root:0",
+                    "relevance": 1.0,
+                    "continuation": {"this": ""},
+                    "children": [
+                        {
+                            "id": "group:string:doc1",
+                            "relevance": 0.5,
+                            "value": "doc1",
+                            "fields": {"count()": 1},
+                        }
+                    ],
+                }
+            ],
+            _total_count=10,
+        )
+        app = MockAppForMatchEvaluator(recall_responses=[mock_response])
+        evaluator = VespaMatchEvaluator(
+            queries={"q1": "q"},
+            relevant_docs={"q1": {"doc1"}},
+            vespa_query_fn=query_fn_no_ranking,
+            app=app,
+            id_field="id",
+            rank_profile="bm25_profile",
+        )
+        evaluator.run()
+        self.assertEqual(evaluator.rank_profile, "bm25_profile")
+        self.assertEqual(app.captured_query_bodies_recall[0]["ranking"], "bm25_profile")
+
     def test_extract_matched_ids(self):
         """Test extract_matched_ids method with different response structures"""
         evaluator = VespaMatchEvaluator(
@@ -1368,6 +1432,20 @@ class TestVespaMatchEvaluator(unittest.TestCase):
         expected = f'select * from sources * where userInput("test") | all( group(url) filter(regex("{expected_pattern}", url)) each(output(count())) )'
         self.assertEqual(result, expected)
 
+    def test_create_grouping_filter_escapes_double_quotes(self):
+        """Test that double quotes inside document IDs are escaped for YQL regex string literals."""
+        evaluator = VespaMatchEvaluator(
+            queries={"q1": "test"},
+            relevant_docs={"q1": {"doc1"}},
+            vespa_query_fn=self.vespa_query_fn,
+            app=self.mock_app,
+            id_field="id",
+        )
+        base_yql = 'select * from sources * where userInput("test")'
+        result = evaluator.create_grouping_filter(base_yql, "id", 'doc"1')
+        expected = 'select * from sources * where userInput("test") | all( group(id) filter(regex("^doc\\"1$", id)) each(output(count())) )'
+        self.assertEqual(result, expected)
+
 
 class TestUtilityFunctions(unittest.TestCase):
     """Test the module-level utility functions extracted from VespaEvaluatorBase."""
@@ -1510,6 +1588,39 @@ class TestUtilityFunctions(unittest.TestCase):
 
         with self.assertRaisesRegex(TypeError, "must be of type"):
             validate_vespa_query_fn(fn2)
+
+    def test_validate_vespa_query_fn_future_annotations(self):
+        """Test validate_vespa_query_fn with PEP 563 stringified annotations (from __future__ import annotations)."""
+        from vespa.evaluation import validate_vespa_query_fn
+
+        ns: Dict[str, Any] = {}
+        exec(
+            "from __future__ import annotations\n"
+            "from typing import Optional\n"
+            "def fn_two(query_text: str, top_k: int) -> dict:\n"
+            "    return {'yql': query_text, 'hits': top_k}\n"
+            "def fn_three_opt(query_text: str, top_k: int, query_id: Optional[str] = None) -> dict:\n"
+            "    return {'yql': query_text, 'hits': top_k}\n"
+            "def fn_three_union(query_text: str, top_k: int, query_id: str | None = None) -> dict:\n"
+            "    return {'yql': query_text, 'hits': top_k}\n"
+            "def fn_bad_first(query_text: int, top_k: int) -> dict:\n"
+            "    return {}\n"
+            "def fn_bad_third(query_text: str, top_k: int, query_id: int) -> dict:\n"
+            "    return {}\n",
+            ns,
+        )
+
+        self.assertFalse(validate_vespa_query_fn(ns["fn_two"]))
+        self.assertTrue(validate_vespa_query_fn(ns["fn_three_opt"]))
+        self.assertTrue(validate_vespa_query_fn(ns["fn_three_union"]))
+        with self.assertRaisesRegex(
+            TypeError, "Parameter 'query_text' must be of type str"
+        ):
+            validate_vespa_query_fn(ns["fn_bad_first"])
+        with self.assertRaisesRegex(
+            TypeError, "Parameter 'query_id' must be of type str"
+        ):
+            validate_vespa_query_fn(ns["fn_bad_third"])
 
     def test_filter_queries(self):
         """Test filter_queries function."""
