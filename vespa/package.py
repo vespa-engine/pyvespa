@@ -267,6 +267,7 @@ class StructFieldConfiguration(TypedDict, total=False):
     query_command: List[str]
     summary: Summary
     rank: str
+    alias: List[str]
 
 
 class StructField:
@@ -287,6 +288,8 @@ class StructField:
             query_command (list, optional): Add configuration for the query-command of the field.
             summary (Summary, optional): Add configuration for the summary of the field.
             rank (str, optional): Specifies the property that defines ranking calculations done for a field.
+            alias (list, optional): Add alias to the struct-field. The alias refers to the full struct field path.
+                Use the format "component: component_alias" to add an alias to a struct-field's component.
 
         Example:
             ```python
@@ -342,6 +345,7 @@ class StructField:
         self.query_command = kwargs.get("query_command", None)
         self.summary = kwargs.get("summary", None)
         self.rank = kwargs.get("rank", None)
+        self.alias = kwargs.get("alias", None)
 
     @property
     def indexing_to_text(self) -> Optional[str]:
@@ -385,6 +389,7 @@ class StructField:
             self.query_command,
             self.summary,
             self.rank,
+            self.alias,
         ) == (
             other.name,
             other.indexing,
@@ -393,10 +398,11 @@ class StructField:
             other.query_command,
             other.summary,
             other.rank,
+            other.alias,
         )
 
     def __repr__(self) -> str:
-        return "{0}({1}, {2}, {3}, {4}, {5}, {6}, {7})".format(
+        return "{0}({1}, {2}, {3}, {4}, {5}, {6}, {7}, {8})".format(
             self.__class__.__name__,
             repr(self.name),
             repr(self.indexing),
@@ -405,6 +411,7 @@ class StructField:
             repr(self.query_command),
             repr(self.summary),
             repr(self.rank),
+            repr(self.alias),
         )
 
 
