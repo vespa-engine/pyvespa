@@ -3539,6 +3539,44 @@ schema test_schema {
             expected_schema,
         )
 
+    def test_rank_profile_weakand_allow_drop_all_bool(self):
+        # Vespa only accepts lowercase true/false for allow-drop-all.
+        cases = [
+            (True, "true"),
+            (False, "false"),
+            ("false", "false"),
+        ]
+        for value, expected in cases:
+            with self.subTest(value=value):
+                schema = Schema(
+                    name="test",
+                    document=Document(),
+                    rank_profiles=[
+                        RankProfile(
+                            name="custom",
+                            first_phase="nativeRank",
+                            weakand={"stopword-limit": 0.6, "allow-drop-all": value},
+                        )
+                    ],
+                )
+                self.assertEqual(
+                    schema.schema_to_text,
+                    "schema test {\n"
+                    "    document test {\n"
+                    "    }\n"
+                    "    rank-profile custom {\n"
+                    "        weakand {\n"
+                    "            stopword-limit: 0.6\n"
+                    f"            allow-drop-all: {expected}\n"
+                    "        }\n"
+                    "        first-phase {\n"
+                    "            expression {\n"
+                    "                nativeRank\n"
+                    "            }\n"
+                    "        }\n"
+                    "    }\n}",
+                )
+
 
 class TestFieldIndexConfigurations(unittest.TestCase):
     """Tests for the multiple index configurations feature in Field definitions."""
