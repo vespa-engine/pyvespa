@@ -3994,6 +3994,25 @@ class ApplicationPackage(object):
             query_profile_type=self.query_profile_type
         )
 
+    def _query_profile_files(self) -> dict[str, str]:
+        """Return the query profile and query profile type files, keyed by path.
+
+        An item in `query_profile_config` replaces the default query profile or
+        query profile type file that has the same path.
+        """
+        files = {}
+        if self.query_profile:
+            files["search/query-profiles/default.xml"] = self.query_profile_to_text
+            files["search/query-profiles/types/root.xml"] = (
+                self.query_profile_type_to_text
+            )
+        for item in self.query_profile_config:
+            if item.tag == "query_profile":
+                files["search/query-profiles/{}.xml".format(item.id_)] = item.xml
+            elif item.tag == "query_profile_type":
+                files["search/query-profiles/types/{}.xml".format(item.id_)] = item.xml
+        return files
+
     @property
     def services_to_text_vt(self):
         if self.services_config:
@@ -4105,29 +4124,8 @@ class ApplicationPackage(object):
                     )
                     os.remove(temp_model_file)
 
-            if self.query_profile:
-                zip_archive.writestr(
-                    "search/query-profiles/default.xml",
-                    self.query_profile_to_text,
-                )
-                zip_archive.writestr(
-                    "search/query-profiles/types/root.xml",
-                    self.query_profile_type_to_text,
-                )
-            if self.query_profile_config:
-                # Write each query profile config to a file. Should get file name from id-attribute of query-profile or query-profile-type tag.
-                # and query-profile-type to search/query-profiles/types/{id}.xml
-                for item in self.query_profile_config:
-                    if item.tag == "query_profile":
-                        zip_archive.writestr(
-                            "search/query-profiles/{}.xml".format(item.id_),
-                            item.xml,
-                        )
-                    elif item.tag == "query_profile_type":
-                        zip_archive.writestr(
-                            "search/query-profiles/types/{}.xml".format(item.id_),
-                            item.xml,
-                        )
+            for path, text in self._query_profile_files().items():
+                zip_archive.writestr(path, text)
             if self.deployment_config:
                 zip_archive.writestr("deployment.xml", self.deployment_to_text)
             if self.production_tests:
@@ -4190,15 +4188,9 @@ class ApplicationPackage(object):
                     os.path.join(root, "files", model.model_file_name),
                 )
 
-        if self.query_profile:
-            with open(
-                os.path.join(root, "search/query-profiles/default.xml"), "w"
-            ) as f:
-                f.write(self.query_profile_to_text)
-            with open(
-                os.path.join(root, "search/query-profiles/types/root.xml"), "w"
-            ) as f:
-                f.write(self.query_profile_type_to_text)
+        for path, text in self._query_profile_files().items():
+            with open(os.path.join(root, path), "w") as f:
+                f.write(text)
 
         with open(os.path.join(root, "services.xml"), "w") as f:
             f.write(self.services_to_text)
@@ -4212,24 +4204,6 @@ class ApplicationPackage(object):
         if self.validations:
             with open(os.path.join(root, "validation-overrides.xml"), "w") as f:
                 f.write(self.validations_to_text)
-        if self.query_profile_config:
-            for item in self.query_profile_config:
-                if item.tag == "query_profile":
-                    with open(
-                        os.path.join(
-                            root, "search/query-profiles/{}.xml".format(item.id_)
-                        ),
-                        "w",
-                    ) as f:
-                        f.write(item.xml)
-                elif item.tag == "query_profile_type":
-                    with open(
-                        os.path.join(
-                            root, "search/query-profiles/types/{}.xml".format(item.id_)
-                        ),
-                        "w",
-                    ) as f:
-                        f.write(item.xml)
         if self.deployment_config:
             with open(os.path.join(root, "deployment.xml"), "w") as f:
                 f.write(self.deployment_to_text)

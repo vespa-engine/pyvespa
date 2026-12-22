@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import os
 from unittest.mock import patch, MagicMock
 
+from vespa.configuration.query_profiles import field, query_profile, query_profile_type
 from vespa.deployment import DataplaneTokenInfo, DataplaneTokenVersion, VespaCloud
 from vespa.package import (
     PRODUCTION_TEST_FILE,
@@ -60,6 +61,51 @@ class TestVespaCloud(unittest.TestCase):
                 app_package.production_tests_to_text,
                 zf.read(PRODUCTION_TEST_FILE).decode(),
             )
+
+    def test_to_application_zip_includes_query_profile_config(self):
+        app_package = ApplicationPackage(
+            name="test",
+            query_profile_config=[
+                query_profile(field(30, name="hits"), id="default", type="root"),
+                query_profile_type(
+                    field(name="ranking.features.query(q)", type="tensor<float>(x[3])"),
+                    id="root",
+                ),
+            ],
+        )
+        self.vespa_cloud.application_package = app_package
+        self.vespa_cloud.data_certificate = MagicMock()
+        self.vespa_cloud.data_certificate.public_bytes.return_value = b"cert"
+        with TemporaryDirectory() as tmp:
+            buffer = self.vespa_cloud._to_application_zip(disk_folder=tmp)
+        profile, profile_type = app_package.query_profile_config
+        with zipfile.ZipFile(buffer) as zf:
+            self.assertEqual(
+                profile.xml, zf.read("search/query-profiles/default.xml").decode()
+            )
+            self.assertEqual(
+                profile_type.xml,
+                zf.read("search/query-profiles/types/root.xml").decode(),
+            )
+
+    def test_to_application_zip_added_query_profile_replaces_default(self):
+        app_package = ApplicationPackage(name="test")
+        app_package.add_query_profile(
+            query_profile(field(30, name="hits"), id="default")
+        )
+        self.vespa_cloud.application_package = app_package
+        self.vespa_cloud.data_certificate = MagicMock()
+        self.vespa_cloud.data_certificate.public_bytes.return_value = b"cert"
+        with TemporaryDirectory() as tmp:
+            buffer = self.vespa_cloud._to_application_zip(disk_folder=tmp)
+        with zipfile.ZipFile(buffer) as zf:
+            names = zf.namelist()
+            self.assertEqual(1, names.count("search/query-profiles/default.xml"))
+            self.assertEqual(
+                app_package.query_profile_config[0].xml,
+                zf.read("search/query-profiles/default.xml").decode(),
+            )
+            self.assertIn("search/query-profiles/types/root.xml", names)
 
     @patch("vespa.deployment.VespaCloud._start_prod_deployment", return_value=7)
     def test_deploy_to_prod_validates_production_tests_before_submitting(

@@ -3963,6 +3963,24 @@ class TestQueryProfileItems(unittest.TestCase):
                         content = file.read().decode("utf-8")
                         self.assertTrue(compare_xml(qp.to_xml(), content))
 
+    def test_added_query_profile_replaces_default(self):
+        """Test that an added default query profile replaces the built-in one."""
+        self.app_package.add_query_profile(
+            query_profile(field(30, name="hits"), id="default")
+        )
+        expected = self.app_package.query_profile_config[0].xml
+        with zipfile.ZipFile(self.app_package.to_zip()) as zip_file:
+            names = zip_file.namelist()
+            self.assertEqual(1, names.count("search/query-profiles/default.xml"))
+            self.assertEqual(
+                expected, zip_file.read("search/query-profiles/default.xml").decode()
+            )
+        with tempfile.TemporaryDirectory() as tempdir:
+            self.app_package.to_files(tempdir)
+            path = os.path.join(tempdir, "search", "query-profiles", "default.xml")
+            with open(path) as f:
+                self.assertEqual(expected, f.read())
+
 
 class TestDeploymentVT(unittest.TestCase):
     def setUp(self):

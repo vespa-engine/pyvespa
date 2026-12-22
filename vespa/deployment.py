@@ -2587,15 +2587,8 @@ class VespaCloud(VespaDeployment):
                     )
                     os.remove(temp_model_file)
 
-            if self.application_package.query_profile:
-                zip_archive.writestr(
-                    "search/query-profiles/default.xml",
-                    self.application_package.query_profile_to_text,
-                )
-                zip_archive.writestr(
-                    "search/query-profiles/types/root.xml",
-                    self.application_package.query_profile_type_to_text,
-                )
+            for path, text in self.application_package._query_profile_files().items():
+                zip_archive.writestr(path, text)
             zip_archive.writestr(
                 "services.xml", self.application_package.services_to_text
             )
