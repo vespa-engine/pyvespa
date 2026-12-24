@@ -570,6 +570,22 @@ class TestQueryBuilder(unittest.TestCase):
         self.assertEqual(query, expected)
         return query
 
+    def test_fuzzy_keyword_annotations(self):
+        myStringAttribute = qb.QueryField("f1")
+        condition = myStringAttribute.contains(
+            qb.fuzzy("parantesis", maxEditDistance=1, prefixLength=2)
+        )
+        query = qb.select("*").from_("sd1").where(condition)
+        expected = 'select * from sd1 where f1 contains ({maxEditDistance:1,prefixLength:2}fuzzy("parantesis"))'
+        self.assertEqual(query, expected)
+
+        condition = myStringAttribute.contains(
+            qb.fuzzy("parantesis", annotations={"prefixLength": 1}, prefix=True)
+        )
+        query = qb.select("*").from_("sd1").where(condition)
+        expected = 'select * from sd1 where f1 contains ({prefixLength:1,prefix:true}fuzzy("parantesis"))'
+        self.assertEqual(query, expected)
+
     def test_userinput(self):
         condition = qb.userInput("@myvar")
         query = qb.select("*").from_("sd1").where(condition)

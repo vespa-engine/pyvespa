@@ -1346,9 +1346,17 @@ class Q:
             query = qb.select("*").from_("sd1").where(condition)
             str(query)
             'select * from sd1 where ({prefixLength:1,maxEditDistance:2}fuzzy("parantesis"))'
+
+            # With keyword arguments
+            condition = qb.fuzzy("parantesis", maxEditDistance=1)
+            query = qb.select("*").from_("sd1").where(condition)
+            str(query)
+            'select * from sd1 where ({maxEditDistance:1}fuzzy("parantesis"))'
             ```
         """
         expr = f"fuzzy({_quote_string(value)})"
+        if kwargs:
+            annotations = {**(annotations or {}), **kwargs}
         if annotations:
             annotations_str = ",".join(
                 f"{k}:{QueryField._format_annotation_value(v)}"
