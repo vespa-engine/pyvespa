@@ -614,24 +614,24 @@ class VespaEvaluator(VespaEvaluatorBase):
 
     def _compute_metrics(self, queries_result_list):
         num_queries = len(queries_result_list)
-        # Infer graded relevance on the fly instead of storing as a class variable.
-        graded = bool(self.relevant_docs) and isinstance(
-            next(iter(self.relevant_docs.values())), dict
-        )
+        graded = any(isinstance(docs, dict) for docs in self.relevant_docs.values())
 
         if graded:
             ndcg_at_k_list = {k: [] for k in self.ndcg_at_k}
             for query_idx, top_hits in enumerate(queries_result_list):
                 qid = self.queries_ids[query_idx]
-                # For graded relevance, 'relevant_docs' is a list of dicts: doc_id -> grade
-                relevant: Dict[str, float] = self.relevant_docs[qid]
+                # Binary judgments count as full relevance in a mixed collection.
+                docs = self.relevant_docs[qid]
+                grades = (
+                    docs if isinstance(docs, dict) else {doc_id: 1.0 for doc_id in docs}
+                )
                 for k_val in self.ndcg_at_k:
                     predicted_relevance = [
-                        relevant.get(doc_id, 0.0) for doc_id, _ in top_hits[:k_val]
+                        grades.get(doc_id, 0.0) for doc_id, _ in top_hits[:k_val]
                     ]
                     dcg_pred = self._dcg_at_k(predicted_relevance, k_val)
                     # Ideal ranking is the sorted graded scores in descending order
-                    ideal_relevances = sorted(relevant.values(), reverse=True)[:k_val]
+                    ideal_relevances = sorted(grades.values(), reverse=True)[:k_val]
                     dcg_true = self._dcg_at_k(ideal_relevances, k_val)
                     ndcg_val = dcg_pred / dcg_true if dcg_true > 0 else 0.0
                     ndcg_at_k_list[k_val].append(ndcg_val)

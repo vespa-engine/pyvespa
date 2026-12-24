@@ -364,6 +364,20 @@ class TestVespaEvaluator(unittest.TestCase):
         expected_map = 0.7519  # Approximate value
         self.assertAlmostEqual(results["map@5"], expected_map, places=4)
 
+    def test_mixed_relevance_is_independent_of_qrel_order(self):
+        qrels = {"q1": {"doc1": 0.5, "doc2": 1.0}, "q2": {"doc4"}}
+        for relevant_docs in (qrels, dict(reversed(qrels.items()))):
+            with self.subTest(first_query=next(iter(relevant_docs))):
+                evaluator = VespaEvaluator(
+                    queries={"q1": "first", "q2": "second"},
+                    relevant_docs=relevant_docs,
+                    vespa_query_fn=self.vespa_query_fn,
+                    app=self.mock_app,
+                    ndcg_at_k=[1],
+                )
+                results = evaluator._compute_metrics([[("doc1", 1)], [("doc4", 1)]])
+                self.assertAlmostEqual(results["ndcg@1"], 0.75)
+
     def test_graded_ndcg_metric(self):
         """Test graded NDCG@k calculations"""
         queries = {"535": "06 bmw 325i radio oem not navigation system"}
