@@ -6,6 +6,7 @@ import re
 import warnings
 from difflib import get_close_matches
 from typing import Any, Callable, Dict, List, Optional, Union, Literal
+from urllib.parse import urlsplit
 import requests
 from dataclasses import dataclass, fields, field
 
@@ -31,6 +32,23 @@ PoolingStrategy = Literal["mean", "cls", "none"]
 
 FusionMethod = Literal["rrf", "atan_norm", "norm_linear"]
 EmbeddingFieldType = Literal["double", "float", "bfloat16", "int8"]
+
+
+def _is_trusted_huggingface_url(url: str) -> bool:
+    """Return whether a URL may receive a Hugging Face bearer token."""
+    try:
+        parsed_url = urlsplit(url)
+        hostname = parsed_url.hostname
+        port = parsed_url.port
+    except ValueError:
+        return False
+
+    return (
+        parsed_url.scheme == "https"
+        and hostname is not None
+        and (hostname == "huggingface.co" or hostname.endswith(".huggingface.co"))
+        and port in (None, 443)
+    )
 
 
 # ============================================================================
@@ -276,7 +294,7 @@ class ModelConfig:
         # spurious HTTP 429 (Too Many Requests) responses in CI.
         headers = {}
         token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
-        if token and "huggingface.co" in url:
+        if token and _is_trusted_huggingface_url(url):
             headers["Authorization"] = f"Bearer {token}"
         try:
             response = requests.head(
