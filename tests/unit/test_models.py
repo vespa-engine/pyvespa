@@ -2,6 +2,7 @@ import warnings
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from vespa.configuration.vt import compare_xml
 from vespa.models import (
@@ -2097,13 +2098,97 @@ class TestHFModelsURLValidation:
                 )
             raise
 
-    def test_validation_sends_hf_token_for_huggingface_urls(self, monkeypatch):
-        """An HF_TOKEN in the environment is sent as a Bearer auth header for
-        huggingface.co URLs (authenticated requests avoid HTTP 429 rate limits),
-        but is not leaked to other hosts."""
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://huggingface.co/foo/model.onnx",
+            "https://HUGGINGFACE.CO/foo/model.onnx",
+            "https://huggingface.co:443/foo/model.onnx",
+            "https://cdn-lfs.huggingface.co/foo/model.onnx",
+        ],
+    )
+    @pytest.mark.parametrize("head_status", [200, 405])
+    def test_validation_sends_hf_token_to_trusted_huggingface_hosts(
+        self, monkeypatch, url, head_status
+    ):
         monkeypatch.setenv("HF_TOKEN", "hf_testtoken123")
         config = ModelConfig(model_id="x", embedding_dim=8)
+        captured = {}
 
+        def fake_head(url, **kwargs):
+            captured["headers"] = kwargs.get("headers")
+            response = MagicMock()
+            response.status_code = head_status
+            return response
+
+        get_response = MagicMock(status_code=200)
+        with patch("vespa.models.requests.head", side_effect=fake_head), patch(
+            "vespa.models.requests.get", return_value=get_response
+        ) as mock_get:
+            config._validate_single_url("model_url", url)
+        if head_status == 405:
+            mock_get.assert_called_once_with(
+                url, timeout=10, stream=True, allow_redirects=True,
+                headers={"Authorization": "Bearer hf_testtoken123"},
+            )
+            get_response.close.assert_called_once_with()
+        else:
+            mock_get.assert_not_called()
+        assert captured["headers"].get("Authorization") == "Bearer hf_testtoken123"
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://huggingface.co.attacker.example/foo/model.onnx",
+            "https://attacker.example/huggingface.co/model.onnx",
+            "https://huggingface.co@attacker.example/foo/model.onnx",
+            "http://huggingface.co/foo/model.onnx",
+            "https://huggingface.co:8443/foo/model.onnx",
+            "https://huggingface.co./foo/model.onnx",
+            "https://huggingface.co:bad/foo/model.onnx",
+        ],
+    )
+    @pytest.mark.parametrize("head_status", [200, 405])
+    def test_validation_withholds_hf_token_from_untrusted_urls(
+        self, monkeypatch, url, head_status
+    ):
+        monkeypatch.setenv("HF_TOKEN", "hf_testtoken123")
+        config = ModelConfig(model_id="x", embedding_dim=8)
+        captured = {}
+
+        def fake_head(request_url, **kwargs):
+            captured["headers"] = kwargs.get("headers")
+            if ":bad/" in request_url:
+                raise requests.exceptions.InvalidURL("Invalid port")
+            response = MagicMock()
+            response.status_code = head_status
+            return response
+
+        get_response = MagicMock(status_code=200)
+        with patch("vespa.models.requests.head", side_effect=fake_head), patch(
+            "vespa.models.requests.get", return_value=get_response
+        ) as mock_get:
+            if ":bad/" in url:
+                with pytest.raises(
+                    ValueError,
+                    match=r"^Failed to validate model_url .*Invalid port",
+                ):
+                    config._validate_single_url("model_url", url)
+            else:
+                config._validate_single_url("model_url", url)
+        if head_status == 405 and ":bad/" not in url:
+            mock_get.assert_called_once_with(
+                url, timeout=10, stream=True, allow_redirects=True, headers={},
+            )
+            get_response.close.assert_called_once_with()
+        else:
+            mock_get.assert_not_called()
+        assert "Authorization" not in captured["headers"]
+
+    def test_validation_uses_hugging_face_hub_token_fallback(self, monkeypatch):
+        monkeypatch.delenv("HF_TOKEN", raising=False)
+        monkeypatch.setenv("HUGGING_FACE_HUB_TOKEN", "hf_fallback123")
+        config = ModelConfig(model_id="x", embedding_dim=8)
         captured = {}
 
         def fake_head(url, **kwargs):
@@ -2113,14 +2198,21 @@ class TestHFModelsURLValidation:
             return response
 
         with patch("vespa.models.requests.head", side_effect=fake_head):
-            config._validate_single_url(
-                "model_url",
-                "https://huggingface.co/foo/resolve/main/model.onnx",
-            )
-        assert captured["headers"].get("Authorization") == "Bearer hf_testtoken123"
+            config._validate_single_url("model_url", "https://huggingface.co/model")
+        assert captured["headers"].get("Authorization") == "Bearer hf_fallback123"
+
+    def test_validation_without_hf_tokens_is_unauthenticated(self, monkeypatch):
+        monkeypatch.delenv("HF_TOKEN", raising=False)
+        monkeypatch.delenv("HUGGING_FACE_HUB_TOKEN", raising=False)
+        config = ModelConfig(model_id="x", embedding_dim=8)
+        captured = {}
+
+        def fake_head(url, **kwargs):
+            captured["headers"] = kwargs.get("headers")
+            response = MagicMock()
+            response.status_code = 200
+            return response
 
         with patch("vespa.models.requests.head", side_effect=fake_head):
-            config._validate_single_url(
-                "model_url", "https://data.vespa-cloud.com/model.onnx"
-            )
+            config._validate_single_url("model_url", "https://huggingface.co/model")
         assert "Authorization" not in captured["headers"]
