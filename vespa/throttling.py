@@ -9,9 +9,84 @@ Vespa applications with expensive operations (e.g., large embedding models).
 """
 
 import asyncio
+import collections
 import time
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Deque, List, Optional
+
+
+class ResizableSemaphore:
+    """
+    Async semaphore whose limit can be changed while tasks hold or wait for it.
+
+    `asyncio.Semaphore` has a fixed size, so replacing it with a new one only
+    affects tasks that arrive afterwards. Tasks already waiting keep waiting on
+    the old semaphore. This class keeps one object for the whole run and
+    applies a new limit to the tasks that are already waiting.
+
+    Lowering the limit does not interrupt tasks that already hold a slot. New
+    slots are handed out only once fewer than `limit` tasks hold one.
+    """
+
+    def __init__(self, limit: int):
+        self._limit = limit
+        self._in_use = 0
+        self._waiters: Deque[asyncio.Future] = collections.deque()
+
+    @property
+    def limit(self) -> int:
+        """Maximum number of tasks that may hold the semaphore at once."""
+        return self._limit
+
+    def set_limit(self, limit: int) -> None:
+        """Change the limit, waking waiting tasks if it was raised."""
+        self._limit = limit
+        self._wake_waiters()
+
+    def locked(self) -> bool:
+        """Return True if the semaphore cannot be acquired immediately."""
+        return self._in_use >= self._limit or bool(self._waiters)
+
+    async def acquire(self) -> bool:
+        """Wait for a free slot and take it."""
+        if not self.locked():
+            self._in_use += 1
+            return True
+
+        waiter = asyncio.get_running_loop().create_future()
+        self._waiters.append(waiter)
+        try:
+            await waiter
+        except asyncio.CancelledError:
+            if waiter.done() and not waiter.cancelled():
+                # The slot was handed over just before the cancellation.
+                self.release()
+            else:
+                try:
+                    self._waiters.remove(waiter)
+                except ValueError:
+                    pass
+            raise
+        return True
+
+    def release(self) -> None:
+        """Give back a slot taken with `acquire`."""
+        self._in_use -= 1
+        self._wake_waiters()
+
+    def _wake_waiters(self) -> None:
+        while self._waiters and self._in_use < self._limit:
+            waiter = self._waiters.popleft()
+            if not waiter.done():
+                # Hand the slot to the waiter directly so no other task can take it first.
+                self._in_use += 1
+                waiter.set_result(None)
+
+    async def __aenter__(self) -> None:
+        await self.acquire()
+
+    async def __aexit__(self, exc_type, exc, tb) -> None:
+        self.release()
 
 
 @dataclass
@@ -57,7 +132,7 @@ class AdaptiveThrottler:
 
     # Internal state (not part of __init__ signature)
     _current_concurrent: int = field(init=False, repr=False)
-    _semaphore: Optional[asyncio.Semaphore] = field(
+    _semaphore: Optional[ResizableSemaphore] = field(
         init=False, repr=False, default=None
     )
     _window: List[bool] = field(init=False, repr=False, default_factory=list)
@@ -80,14 +155,15 @@ class AdaptiveThrottler:
         return self._current_concurrent
 
     @property
-    def semaphore(self) -> asyncio.Semaphore:
+    def semaphore(self) -> ResizableSemaphore:
         """Async semaphore for rate limiting requests.
 
-        Note: This property lazily creates the semaphore on first access
-        to maintain compatibility with Python 3.9.
+        The same semaphore is used for the throttler's whole life. When the
+        concurrency limit changes, its limit is updated in place, so tasks that
+        are already waiting on it follow the new limit.
         """
         if self._semaphore is None:
-            self._semaphore = asyncio.Semaphore(self._current_concurrent)
+            self._semaphore = ResizableSemaphore(self._current_concurrent)
         return self._semaphore
 
     def _get_lock(self) -> asyncio.Lock:
@@ -144,7 +220,7 @@ class AdaptiveThrottler:
         )
         if new_limit < self._current_concurrent:
             self._current_concurrent = new_limit
-            self._semaphore = asyncio.Semaphore(new_limit)
+            self.semaphore.set_limit(new_limit)
             self._last_reduction = time.time()
             self._window.clear()  # Reset window after adjustment
 
@@ -155,7 +231,7 @@ class AdaptiveThrottler:
         )
         if new_limit > self._current_concurrent:
             self._current_concurrent = new_limit
-            self._semaphore = asyncio.Semaphore(new_limit)
+            self.semaphore.set_limit(new_limit)
             self._window.clear()  # Reset window after adjustment
 
     def reset(self) -> None:
