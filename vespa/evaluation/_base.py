@@ -585,12 +585,15 @@ class VespaEvaluator(VespaEvaluatorBase):
         for resp in responses:
             hits = resp.hits or []
             top_hit_list = []
+            seen = set()
             for hit in hits[:max_k]:
                 doc_id = extract_doc_id_from_hit(hit, self.id_field)
                 score = float(hit.get("relevance", float("nan")))
                 if math.isnan(score):
                     raise ValueError(f"Could not extract relevance from hit: {hit}")
-                top_hit_list.append((doc_id, score))
+                # A document counts once: a repeated hit keeps its rank but gains nothing.
+                top_hit_list.append((None if doc_id in seen else doc_id, score))
+                seen.add(doc_id)
 
             queries_result_list.append(top_hit_list)
         metrics = self._compute_metrics(queries_result_list)

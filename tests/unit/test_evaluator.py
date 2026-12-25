@@ -1,3 +1,4 @@
+import math
 import unittest
 from vespa.evaluation import (
     VespaEvaluator,
@@ -812,6 +813,49 @@ class MockAppForMatchEvaluator:
     def query_many(self, query_bodies: List[Dict], max_concurrent=100, **kwargs):
         self.captured_query_bodies_recall = query_bodies
         return self.recall_responses[: len(query_bodies)]
+
+
+class TestVespaEvaluatorRepeatedDocumentIds(unittest.TestCase):
+    """Several hits can resolve to the same document, e.g. chunks of one parent."""
+
+    class App:
+        def query_many(self, queries, **kwargs):
+            hits = [
+                {"fields": {"parent": parent}, "relevance": 1.0 / rank}
+                for rank, parent in enumerate(["A", "A", "B"], start=1)
+            ]
+            return [MockVespaResponse(hits)]
+
+    def evaluate(self, relevant):
+        return VespaEvaluator(
+            queries={"q": "query"},
+            relevant_docs={"q": relevant},
+            app=self.App(),
+            id_field="parent",
+            vespa_query_fn=lambda query, k: {"hits": k},
+            accuracy_at_k=[2],
+            precision_recall_at_k=[2, 3],
+            mrr_at_k=[3],
+            ndcg_at_k=[3],
+            map_at_k=[3],
+        ).run()
+
+    def test_binary_relevance_counts_a_document_once(self):
+        result = self.evaluate({"A", "B"})
+
+        self.assertEqual(result["accuracy@2"], 1.0)
+        self.assertEqual(result["precision@2"], 0.5)
+        self.assertEqual(result["recall@2"], 0.5)
+        self.assertEqual(result["recall@3"], 1.0)
+        self.assertEqual(result["mrr@3"], 1.0)
+        self.assertAlmostEqual(result["map@3"], (1 + 2 / 3) / 2)
+        # B keeps rank 3; the repeated A at rank 2 is not removed.
+        self.assertAlmostEqual(result["ndcg@3"], 1.5 / (1 + 1 / math.log2(3)))
+
+    def test_graded_relevance_counts_a_document_once(self):
+        result = self.evaluate({"A": 1.0})
+
+        self.assertEqual(result["ndcg@3"], 1.0)
 
 
 class TestVespaMatchEvaluator(unittest.TestCase):
