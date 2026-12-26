@@ -80,6 +80,29 @@ class TestVT(unittest.TestCase):
         expected_output = '<content max-size="100" compression-type="gzip"></content>'
         self.assertEqual(str(xml_output), expected_output)
 
+    def test_camel_case_attributes(self):
+        # Both ways to set attributes: when the tag is created and when it is called
+        for tag in (
+            accesslog(type="json", fileNamePattern="access.%Y%m%d", symlinkName="log"),
+            accesslog()(
+                type="json", fileNamePattern="access.%Y%m%d", symlinkName="log"
+            ),
+        ):
+            self.assertEqual(
+                str(tag.to_xml(indent=False)),
+                '<accesslog type="json" fileNamePattern="access.%Y%m%d" '
+                'symlinkName="log"></accesslog>',
+            )
+            self.assertTrue(
+                validate_services(
+                    str(
+                        services(
+                            container(tag, id="default", version="1.0"), version="1.0"
+                        ).to_xml()
+                    )
+                )
+            )
+
     def test_escape(self):
         unescaped_text = "<content>"
         self.assertEqual(vt_escape(unescaped_text), "&lt;content&gt;")
