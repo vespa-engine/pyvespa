@@ -135,8 +135,9 @@ def _preproc(c, kw, attrmap=attrmap, valmap=valmap):
     if len(c) == 1 and isinstance(c[0], (types.GeneratorType, map, filter)):
         c = tuple(c[0])
     # Create the attributes dictionary by mapping the keys and values
-    # TODO: Check if any of Vespa supported attributes are camelCase
-    attrs = {attrmap(k.lower()): valmap(v) for k, v in kw.items() if v is not None}
+    # XML is case-sensitive, and some Vespa attributes are camelCase, such as
+    # fileNamePattern in <accesslog>. Keep the names as they are written.
+    attrs = {attrmap(k): valmap(v) for k, v in kw.items() if v is not None}
     return _flatten_tuple(c), attrs
 
 
