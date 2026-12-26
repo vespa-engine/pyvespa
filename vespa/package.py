@@ -2369,8 +2369,19 @@ class ApplicationConfiguration(object):
                 string += f"{tabs}<{tag}>{value}</{tag}>\n"
         return string
 
+    def __to_vt_children(self, elements: Dict[str, Union[Dict, str]]) -> List[VT]:
+        # Vespa reads foo-bar as fooBar, so underscores in names must be kept.
+        return [
+            vt(
+                tag,
+                *(self.__to_vt_children(value) if isinstance(value, dict) else [value]),
+                replace_underscores="_" not in tag,
+            )
+            for tag, value in elements.items()
+        ]
+
     def to_vt(self) -> VT:
-        return config((vt(k, v) for k, v in self.value.items()), name=self.name)
+        return config(*self.__to_vt_children(self.value), name=self.name)
 
     @property
     def to_text(self) -> str:

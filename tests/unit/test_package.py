@@ -3307,6 +3307,19 @@ class TestVTequality(unittest.TestCase):
         app_config_str = app_config.to_text
         self.assertTrue(compare_xml(app_config_str, vt_str))
 
+    def test_application_configuration_nested(self):
+        app_config = ApplicationConfiguration(
+            name="vespa.config.search.core.onnx-models",
+            value={"model": {"item": {"name": "ranker", "dry_run_on_setup": "true"}}},
+        )
+        expected = (
+            '<config name="vespa.config.search.core.onnx-models">'
+            "<model><item><name>ranker</name>"
+            "<dry_run_on_setup>true</dry_run_on_setup></item></model></config>"
+        )
+        self.assertTrue(compare_xml(app_config.to_text, expected))
+        self.assertTrue(compare_xml(str(app_config.to_vt().to_xml()), expected))
+
     def test_cluster_configuration(self):
         clusters = [
             ContainerCluster(
