@@ -1,6 +1,7 @@
 # Copyright Vespa.ai. Licensed under the terms of the Apache 2.0 license. See LICENSE in the project root.
 
 import json
+import threading
 import unittest
 import asyncio
 import warnings
@@ -737,6 +738,34 @@ class TestVespaCollectData(unittest.TestCase):
                 ],
             }
         }
+
+
+class TestFeedIterable(unittest.TestCase):
+    @patch("vespa.application.VespaSync")
+    def test_feed_iterable_feeds_queued_documents_when_the_input_raises(self, MockSync):
+        response = VespaResponse(
+            json={}, status_code=200, url="", operation_type="feed"
+        )
+        session = MockSync.return_value.__enter__.return_value
+        session.feed_data_point.return_value = response
+        callback = MagicMock()
+
+        def docs():
+            yield {"id": "doc1", "fields": {"title": "Document 1"}}
+            yield {"id": "doc2", "fields": {"title": "Document 2"}}
+            raise ValueError("malformed line")
+
+        threads_before = set(threading.enumerate())
+        with self.assertRaisesRegex(ValueError, "malformed line"):
+            Vespa(url="http://localhost", port=8080).feed_iterable(
+                docs(), schema="test_schema", callback=callback
+            )
+
+        self.assertEqual(set(threading.enumerate()) - threads_before, set())
+        self.assertEqual(
+            sorted((call.args for call in callback.call_args_list), key=lambda a: a[1]),
+            [(response, "doc1"), (response, "doc2")],
+        )
 
 
 class TestFeedAsyncIterable(unittest.TestCase):

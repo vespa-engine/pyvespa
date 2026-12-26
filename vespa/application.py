@@ -959,11 +959,15 @@ class Vespa(object):
                     target=_consumer, args=(queue, executor, session, max_queue_size)
                 )
                 consumer_thread.start()
-                for doc in iter:
-                    queue.put(doc, block=True)
-                queue.put(None, block=True)
-                queue.join()
-                consumer_thread.join()
+                try:
+                    for doc in iter:
+                        queue.put(doc, block=True)
+                finally:
+                    # Stop the consumer also when `iter` raises. Otherwise it waits
+                    # for more documents forever, and the process never exits.
+                    queue.put(None, block=True)
+                    queue.join()
+                    consumer_thread.join()
 
     def feed_async_iterable(
         self,
