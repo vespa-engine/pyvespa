@@ -335,9 +335,14 @@ class VespaMTEBApp(SearchProtocol):
         vespa_feed = corpus_to_vespa_feed(corpus)
         self.app.feed_iterable(vespa_feed, schema="doc", callback=feed_callback)
 
-        logger.info(
-            f"Successfully indexed {fed_count} documents to Vespa (errors: {error_count})"
-        )
+        # feed_iterable catches callback exceptions, so check the result here.
+        if error_count:
+            raise RuntimeError(
+                f"Failed to index {error_count} of {doc_count} documents "
+                f"for MTEB task '{task_name}'"
+            )
+
+        logger.info(f"Successfully indexed {fed_count} documents to Vespa")
 
         # Mark as fed after successful indexing
         self._mark_as_fed(task_name)
