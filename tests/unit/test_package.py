@@ -778,6 +778,27 @@ class TestRankProfile(unittest.TestCase):
             'fieldMatch(title).maxAlternativeSegmentations: "10"', schema_text
         )
 
+    def test_rank_profile_properties_boolean_values(self):
+        """Test that rank_properties with bool values render as lowercase true/false."""
+        doc = Document(fields=[Field(name="text", type="string")])
+        rank_profile = RankProfile(
+            name="default",
+            first_phase="bm25(text)",
+            rank_properties=[
+                ("vespa.eval.use_fast_forest", True),
+                ("vespa.matching.sort_blueprints_by_cost", False),
+            ],
+        )
+        schema = Schema(name="test", document=doc, rank_profiles=[rank_profile])
+
+        schema_text = schema.schema_to_text
+
+        # Vespa only reads a boolean rank property as true if it is exactly "true"
+        self.assertIn("vespa.eval.use_fast_forest: true", schema_text)
+        self.assertIn("vespa.matching.sort_blueprints_by_cost: false", schema_text)
+        self.assertNotIn("True", schema_text)
+        self.assertNotIn("False", schema_text)
+
 
 class TestSchema(unittest.TestCase):
     def setUp(self) -> None:
