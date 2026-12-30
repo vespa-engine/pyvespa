@@ -257,6 +257,20 @@ class TestVespaEvaluator(unittest.TestCase):
         self.assertEqual(metrics["searchtime_q95"], 0.1)
         self.assertEqual(evaluator.searchtimes, [0.1])
 
+    def test_accuracy_uses_full_user_id(self):
+        self.mock_app.mock_responses = [
+            MockVespaResponse([{"id": "chapter::42", "relevance": 1.0}])
+        ]
+        evaluator = VespaEvaluator(
+            queries={"q1": "first chapter"},
+            relevant_docs={"q1": {"chapter::42"}},
+            vespa_query_fn=self.vespa_query_fn,
+            app=self.mock_app,
+            accuracy_at_k=[1],
+        )
+
+        self.assertEqual(evaluator.run()["accuracy@1"], 1.0)
+
     def test_accuracy_metrics(self):
         """Test accuracy@k calculations"""
         evaluator = VespaEvaluator(
@@ -1555,6 +1569,23 @@ class TestUtilityFunctions(unittest.TestCase):
         hit4 = {"relevance": 0.6}
         with self.assertRaisesRegex(ValueError, "Could not extract doc_id from hit"):
             extract_doc_id_from_hit(hit4, "")
+
+    def test_incomplete_document_id_fallback(self):
+        from vespa.evaluation import extract_doc_id_from_hit
+
+        hit = {"id": "id:ns::book:chapter"}
+        self.assertEqual(extract_doc_id_from_hit(hit, ""), "book:chapter")
+        hit = {"id": "id:ns:type:g=team:", "fields": {"id": "fallback"}}
+        self.assertEqual(extract_doc_id_from_hit(hit, ""), "fallback")
+
+    def test_document_id_modifiers(self):
+        from vespa.evaluation import extract_doc_id_from_hit
+
+        for modifier in ("", "g=team", "n=123"):
+            for user_id in ("doc123", "chapter::42"):
+                with self.subTest(modifier=modifier, user_id=user_id):
+                    hit = {"id": f"id:namespace:doctype:{modifier}:{user_id}"}
+                    self.assertEqual(extract_doc_id_from_hit(hit, ""), user_id)
 
     def test_calculate_searchtime_stats(self):
         """Test calculate_searchtime_stats function."""
