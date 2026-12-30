@@ -209,7 +209,12 @@ def extract_doc_id_from_hit(hit: dict, id_field: str) -> str:
     """Extract document ID from a Vespa hit."""
     if id_field == "":
         full_id = hit.get("id", "")
-        if "::" not in full_id:
+        # id:<namespace>:<document-type>:<modifiers>:<user-specified>
+        # Only the first four colons are separators. The user ID can contain "::".
+        parts = full_id.split(":", 4)
+        if len(parts) == 5 and parts[0] == "id" and parts[1] and parts[2] and parts[4]:
+            doc_id = parts[4]
+        elif "::" not in full_id:
             # vespa internal id - eg. index:content/0/35c332d6bc52ae1f8378f7b3
             # Trying 'id' field as a fallback
             doc_id = str(hit.get("fields", {}).get("id", ""))
