@@ -1533,6 +1533,7 @@ class TestVespaSyncStreaming(unittest.TestCase):
         # Mock streaming response using iter_lines
         # httpr's iter_lines returns strings, not bytes
         mock_stream = Mock()
+        mock_stream.status_code = 200
         mock_stream.__enter__ = Mock(return_value=mock_stream)
         mock_stream.__exit__ = Mock(return_value=False)
         mock_stream.iter_lines.return_value = sse_data
@@ -1880,6 +1881,7 @@ class TestSessionOutlivesLazyGenerators(unittest.TestCase):
     def test_query_streaming_consumed_after_return(self, MockClient):
         client = self._closing_client(MockClient)
         mock_stream = Mock()
+        mock_stream.status_code = 200
         mock_stream.__enter__ = Mock(return_value=mock_stream)
         mock_stream.__exit__ = Mock(return_value=False)
         mock_stream.iter_lines.return_value = ["event: token", 'data: {"token":"V"}']
