@@ -192,6 +192,18 @@ def _prepare_request_body(
         return json_data, {}
 
 
+class _StreamingErrorResponse(Response):
+    """Buffered error body from a streaming query."""
+
+    def raise_for_status(self):
+        if 400 <= self.status_code < 600:
+            try:
+                details = json.dumps(self.json())
+            except ValueError:
+                details = self.text
+            raise HTTPError(f"HTTP {self.status_code}: {details}", response=self)
+
+
 def raise_for_status(
     response: Response, raise_on_not_found: Optional[bool] = False
 ) -> None:
@@ -1906,6 +1918,14 @@ class VespaSync(object):
         with self.http_client.stream(
             "POST", self.app.search_end_point, **request_kwargs
         ) as stream:
+            if 400 <= stream.status_code < 600:
+                error_response = _StreamingErrorResponse()
+                error_response.status_code = stream.status_code
+                error_response.reason = stream.reason_phrase
+                error_response.url = stream.url
+                error_response.encoding = "utf-8"
+                error_response._content = stream.read()
+                raise_for_status(error_response)
             for line in stream.iter_lines():
                 if line:
                     yield line
