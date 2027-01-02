@@ -3684,6 +3684,17 @@ class TestVespaNNParameterOptimizer(unittest.TestCase):
         optimizer.distribute_to_buckets(list(reversed(queries_with_hitratios))[0:4])
         self.assertFalse(optimizer.has_sufficient_queries())
 
+    def test_last_bucket_counts_towards_query_coverage(self):
+        optimizer = VespaNNParameterOptimizer(self.mock_app, [], 100)
+        optimizer.distribute_to_buckets(
+            [({"yql": "foo"}, ratio) for ratio in (0.85, 0.60, 0.40, 0.20, 0.075)]
+        )
+        self.assertFalse(optimizer.has_sufficient_queries())
+
+        # The only query in [0.95, 1.0) has 99.9% of documents filtered out.
+        optimizer.distribute_to_buckets([({"yql": "foo"}, 0.001)])
+        self.assertTrue(optimizer.has_sufficient_queries())
+
     def test_buckets_sufficiently_filled(self):
         # Fill in placeholder queries corresponding to buckets
         queries_with_hitratios = [
