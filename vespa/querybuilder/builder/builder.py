@@ -1032,12 +1032,13 @@ class Q:
     ) -> Condition:
         """Creates a nearest neighbor search condition.
 
-        See <https://docs.vespa.ai/en/reference/query-language-reference.html#nearestneighbor> for more information.
+        See <https://docs.vespa.ai/en/reference/querying/yql.html#nearestneighbor> for more information.
 
         Args:
             field (str): Vector field to search in
             query_vector (str): Query vector to compare against
-            annotations (Dict[str, Any]): Optional annotations to modify the behavior. Required annotation: targetHits (default: 10)
+            annotations (Dict[str, Any]): Specify `targetHits` per content node or
+                `totalTargetHits` across content nodes. Defaults to `{"targetHits": 100}`.
 
         Returns:
             Condition: A nearest neighbor search condition
@@ -1055,8 +1056,8 @@ class Q:
             'select id, text from m where ({targetHits:100}nearestNeighbor(dense_rep, q_dense))'
             ```
         """
-        if "targetHits" not in annotations:
-            raise ValueError("targetHits annotation is required")
+        if "targetHits" not in annotations and "totalTargetHits" not in annotations:
+            raise ValueError("Either targetHits or totalTargetHits is required")
         annotations_str = ",".join(
             f"{k}:{QueryField._format_annotation_value(v)}"
             for k, v in annotations.items()

@@ -486,6 +486,22 @@ class TestQueryBuilder(unittest.TestCase):
         self.assertEqual(q, expected)
         return q
 
+    def test_nearest_neighbor_total_target_hits(self):
+        condition = qb.nearestNeighbor(
+            field="dense_rep",
+            query_vector="q_dense",
+            annotations={"totalTargetHits": 10, "approximate": False},
+        )
+        q = qb.select(["id, text"]).from_("m").where(condition)
+        expected = "select id, text from m where ({totalTargetHits:10,approximate:false}nearestNeighbor(dense_rep, q_dense))"
+        self.assertEqual(q, expected)
+
+    def test_nearest_neighbor_requires_target_hits(self):
+        with self.assertRaisesRegex(ValueError, "targetHits or totalTargetHits"):
+            qb.nearestNeighbor(
+                "dense_rep", "q_dense", annotations={"approximate": False}
+            )
+
     def test_phrase(self):
         text = qb.QueryField("text")
         condition = text.contains(qb.phrase("st", "louis", "blues"))
