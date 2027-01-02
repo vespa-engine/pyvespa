@@ -2433,7 +2433,12 @@ class VespaNNParameterOptimizer:
             bool: Whether there are queries falling into the buckets.
         """
         lower_bucket = self.filtered_out_to_bucket(lower)
-        upper_bucket = self.filtered_out_to_bucket(upper)
+        # A ratio of 1.0 maps to the last bucket, but range needs the exclusive end.
+        upper_bucket = (
+            self.get_number_of_buckets()
+            if upper == 1.0
+            else self.filtered_out_to_bucket(upper)
+        )
 
         for bucket_num in range(lower_bucket, upper_bucket):
             if self.buckets[bucket_num]:
